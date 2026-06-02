@@ -9,10 +9,19 @@
 #include <zephyr/usb/usbd.h>
 #include <zephyr/usb/usbd_msg.h>
 
+#include "mcuboot_config/mcuboot_config.h"
 #include "bootutil/bootutil_log.h"
 #include "bootutil/bootutil_public.h"
 #include "usbd_dfu.h"
 #include "watchdog.h"
+
+#if defined(CONFIG_SINGLE_APPLICATION_SLOT) && defined(MCUBOOT_ENC_IMAGES)
+#include "bootutil/image.h"
+#include <../src/bootutil_priv.h>
+#include "flash_map_backend/flash_map_backend.h"
+#include "sysflash/sysflash.h"
+#include "boot_serial/boot_serial_encryption.h"
+#endif
 
 BOOT_LOG_MODULE_DECLARE(mcuboot);
 
@@ -233,6 +242,24 @@ static int boot_dfu_wait_complete(k_timeout_t delay)
 }
 #endif
 
+#if defined(CONFIG_SINGLE_APPLICATION_SLOT) && defined(MCUBOOT_ENC_IMAGES)
+static void boot_dfu_decrypt_primary(void)
+{
+	const struct flash_area *fap;
+	int rc;
+
+	rc = flash_area_open(FLASH_AREA_IMAGE_PRIMARY(0), &fap);
+	if (rc == 0) {
+		rc = boot_handle_enc_fw(fap);
+		flash_area_close(fap);
+	}
+
+	if (rc != 0) {
+		BOOT_LOG_ERR("Failed to decrypt the downloaded image: %d", rc);
+	}
+}
+#endif
+
 void boot_usb_dfu_wait(k_timeout_t delay)
 {
 	if (boot_dfu_wait_complete(delay) != 0) {
@@ -250,5 +277,7 @@ void boot_usb_dfu_wait(k_timeout_t delay)
 	if (boot_set_pending(IS_ENABLED(CONFIG_BOOT_USB_DFU_PERMANENT_DOWNLOAD))) {
 		BOOT_LOG_ERR("Failed to request upgrade to the downloaded image");
 	}
+#elif defined(CONFIG_SINGLE_APPLICATION_SLOT) && defined(MCUBOOT_ENC_IMAGES)
+	boot_dfu_decrypt_primary();
 #endif
 }
