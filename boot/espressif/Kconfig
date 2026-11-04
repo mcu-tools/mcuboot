@@ -1,0 +1,937 @@
+# SPDX-FileCopyrightText: 2026 Espressif Systems (Shanghai) CO LTD
+#
+# SPDX-License-Identifier: Apache-2.0
+
+mainmenu "MCUboot Espressif port"
+
+comment "SoC defaults are loaded from port/<target>/bootloader.conf"
+
+config MCUBOOT_TARGET
+	string
+	option env="MCUBOOT_TARGET"
+	help
+	  Build target passed by CMake (for example esp32 or esp32s3).
+	  Used only to show options that apply to the selected SoC.
+
+# Promptless silicon capabilities for this SoC. kconfig_gen.py sets
+# ESP_HAL_PATH and MCUBOOT_TARGET before loading this file.
+source "$ESP_HAL_PATH/components/soc/$MCUBOOT_TARGET/include/soc/Kconfig.soc_caps.in"
+
+config ESP32_REV_MIN_FULL
+	int
+	default 300
+	help
+	  Minimum ESP32 revision this port builds, in IDF full-revision
+	  form. Matches CONFIG_ESP32_REV_MIN_FULL in
+	  hal/include/esp32/sdkconfig.h. Secure boot v2 RSA is available
+	  from revision 3.0. Other SoCs ignore this value.
+
+config ESP_USB_SERIAL_JTAG_SUPPORTED
+	bool
+	default y if SOC_USB_SERIAL_JTAG_SUPPORTED
+	default n
+	help
+	  USB Serial/JTAG peripheral is present on this SoC.
+
+menu "Flash layout"
+
+config ESP_FLASH_SIZE
+	string "Flash size"
+	default "4MB"
+	help
+	  Flash size passed to esptool, for example 2MB, 4MB, 8MB or 16MB.
+	  ESP32-C2 boards in the default map use 2MB.
+
+config ESP_BOOTLOADER_SIZE
+	hex "Bootloader size"
+	default 0xF000
+	help
+	  Size reserved for the MCUboot image.
+
+config ESP_BOOTLOADER_OFFSET
+	hex "Bootloader flash offset"
+	default 0x0
+	help
+	  Flash offset where the bootloader is written.
+	  ESP32 and ESP32-S2 use 0x1000. ESP32-C5 and ESP32-P4 use 0x2000.
+	  The other supported SoCs use 0x0000.
+
+config ESP_IMAGE0_PRIMARY_START_ADDRESS
+	hex "Image 0 primary slot address"
+	default 0x20000
+	help
+	  Start address of the primary slot for the first image.
+
+config ESP_APPLICATION_SIZE
+	hex "Application slot size"
+	default 0x1C0000
+	help
+	  Size of each image slot. The primary and secondary slots of an
+	  image use the same size.
+
+config ESP_IMAGE0_SECONDARY_START_ADDRESS
+	hex "Image 0 secondary slot address"
+	default 0x1E0000
+	help
+	  Start address of the secondary slot for the first image.
+
+config ESP_SCRATCH_OFFSET
+	hex "Scratch area address"
+	default 0x3E0000
+	help
+	  Start address of the scratch area used by swap-using-scratch.
+	  The host OS and the update agent must use the same region.
+
+config ESP_SCRATCH_SIZE
+	hex "Scratch area size"
+	default 0x1F000
+	help
+	  Size of the scratch area. It must hold the largest sector that
+	  swap-using-scratch moves, plus the image trailer.
+
+config ESP_IMAGE1_PRIMARY_START_ADDRESS
+	hex "Image 1 primary slot address"
+	depends on ESP_IMAGE_NUMBER = 2
+	default 0x110000
+	help
+	  Start address of the primary slot for the second image.
+	  Used only when two images are enabled. The host OS and the update
+	  agent must be aware of this region.
+
+config ESP_IMAGE1_SECONDARY_START_ADDRESS
+	hex "Image 1 secondary slot address"
+	depends on ESP_IMAGE_NUMBER = 2
+	default 0x190000
+	help
+	  Start address of the secondary slot for the second image.
+
+endmenu # Flash layout
+
+choice
+	prompt "Upgrade mode"
+	default ESP_BOOT_SWAP_USING_SCRATCH
+	help
+	  How an update is installed. Only one mode is active.
+	  Swap using scratch is the default.
+
+config ESP_BOOT_SWAP_USING_SCRATCH
+	bool "Swap using scratch"
+	help
+	  Copy the update through the scratch area, with rollback.
+
+config ESP_BOOT_SWAP_USING_MOVE
+	bool "Swap using move"
+	help
+	  Swap slots by moving sectors, without a scratch area.
+
+config ESP_BOOT_UPGRADE_ONLY
+	bool "Upgrade only (overwrite)"
+	help
+	  Overwrite the primary slot with the update. Rollback is not
+	  available.
+
+endchoice # Upgrade mode
+
+menu "Images"
+
+config ESP_IMAGE_NUMBER
+	int "Number of updatable images"
+	range 1 2
+	default 1
+	help
+	  Number of separately updatable images. When this is not set,
+	  the port builds a single image. Two images is the maximum.
+
+config ESP_MULTI_PROCESSOR_BOOT
+	bool "Boot the second image on the other CPU"
+	depends on MCUBOOT_TARGET = "esp32" || MCUBOOT_TARGET = "esp32s3"
+	depends on ESP_IMAGE_NUMBER = 2
+	help
+	  The bootloader boots the second image on the APP CPU and the
+	  first image on the PRO CPU. The host OS of the first image is
+	  not responsible for booting the second image.
+	  Implemented for ESP32 and ESP32-S3. Requires two images.
+
+endmenu # Images
+
+menu "Downgrade prevention"
+
+config ESP_DOWNGRADE_PREVENTION
+	bool "Prevent updates to an older image version"
+	help
+	  Compare the new image version with the current one and refuse
+	  an update to an older version. The version is set with imgtool
+	  (-v).
+
+config ESP_DOWNGRADE_PREVENTION_SECURITY_COUNTER
+	bool "Also compare the security counter"
+	depends on ESP_DOWNGRADE_PREVENTION
+	help
+	  Downgrade prevention also uses the security counter from
+	  imgtool (-s), not only the image version. An update must have
+	  a security counter greater than or equal to the current one.
+
+endmenu # Downgrade prevention
+
+menu "Serial recovery"
+
+config ESP_MCUBOOT_SERIAL
+	bool "MCUboot serial recovery"
+	help
+	  Allow MCUmgr to upload a firmware image through the serial port.
+
+if ESP_MCUBOOT_SERIAL
+
+config ESP_MCUBOOT_ERASE_PROGRESSIVELY
+	bool "Erase flash sector by sector during upload"
+	help
+	  Erase flash by sectors while the image is uploaded, instead of
+	  erasing the whole slot after the first frame.
+
+config ESP_MCUBOOT_SERIAL_USB_SERIAL_JTAG
+	bool "Use USB Serial/JTAG"
+	depends on ESP_USB_SERIAL_JTAG_SUPPORTED
+	help
+	  Run serial recovery on the USB Serial/JTAG controller.
+	  UART pins are not used in this mode.
+
+config ESP_SERIAL_BOOT_GPIO_DETECT
+	int "GPIO that selects serial recovery"
+	default 5 if MCUBOOT_TARGET = "esp32" || MCUBOOT_TARGET = "esp32s2" || MCUBOOT_TARGET = "esp32s3" || MCUBOOT_TARGET = "esp32c3"
+	default 18 if MCUBOOT_TARGET = "esp32c2"
+	default 3 if MCUBOOT_TARGET = "esp32c5" || MCUBOOT_TARGET = "esp32c6" || MCUBOOT_TARGET = "esp32c61" || MCUBOOT_TARGET = "esp32p4"
+	default 12 if MCUBOOT_TARGET = "esp32h2"
+	default 0
+	help
+	  GPIO sampled at boot to enter serial recovery.
+
+config ESP_SERIAL_BOOT_GPIO_INPUT_TYPE
+	int "GPIO input type (0 = pull-down, 1 = pull-up)"
+	range 0 1
+	default 0
+	help
+	  0 selects a pull-down. 1 selects a pull-up.
+
+config ESP_SERIAL_BOOT_GPIO_DETECT_VAL
+	int "GPIO level that enters serial recovery"
+	range 0 1
+	default 1
+	help
+	  Active level of the detect GPIO.
+
+config ESP_SERIAL_BOOT_DETECT_DELAY_S
+	int "GPIO detect delay (seconds)"
+	default 5
+	help
+	  How long the detect GPIO must hold the active level.
+
+config ESP_SERIAL_BOOT_UART_NUM
+	int "Serial recovery UART number"
+	depends on !ESP_MCUBOOT_SERIAL_USB_SERIAL_JTAG
+	default 1
+	help
+	  UART used for serial recovery. Not used with USB Serial/JTAG.
+
+config ESP_SERIAL_BOOT_GPIO_RX
+	int "Serial recovery RX GPIO"
+	depends on !ESP_MCUBOOT_SERIAL_USB_SERIAL_JTAG
+	default 25 if MCUBOOT_TARGET = "esp32"
+	default 8 if MCUBOOT_TARGET = "esp32c3"
+	default 18 if MCUBOOT_TARGET = "esp32s2" || MCUBOOT_TARGET = "esp32s3"
+	default 2 if MCUBOOT_TARGET = "esp32c2"
+	default 4 if MCUBOOT_TARGET = "esp32c5" || MCUBOOT_TARGET = "esp32c61"
+	default 10 if MCUBOOT_TARGET = "esp32c6" || MCUBOOT_TARGET = "esp32h2"
+	default 5 if MCUBOOT_TARGET = "esp32p4"
+	default 0
+	help
+	  GPIO for the serial recovery RX signal.
+	  ESP32 uses 25 because GPIO8 is a flash SPI pin. ESP32-C5 and
+	  ESP32-C61 use 4 because GPIO10 is the console UART RX on
+	  ESP32-C61.
+
+config ESP_SERIAL_BOOT_GPIO_TX
+	int "Serial recovery TX GPIO"
+	depends on !ESP_MCUBOOT_SERIAL_USB_SERIAL_JTAG
+	default 26 if MCUBOOT_TARGET = "esp32"
+	default 9 if MCUBOOT_TARGET = "esp32c3"
+	default 17 if MCUBOOT_TARGET = "esp32s2" || MCUBOOT_TARGET = "esp32s3"
+	default 3 if MCUBOOT_TARGET = "esp32c2"
+	default 5 if MCUBOOT_TARGET = "esp32c5" || MCUBOOT_TARGET = "esp32c61"
+	default 11 if MCUBOOT_TARGET = "esp32c6" || MCUBOOT_TARGET = "esp32h2"
+	default 6 if MCUBOOT_TARGET = "esp32p4"
+	default 0
+	help
+	  GPIO for the serial recovery TX signal.
+	  ESP32 uses 26 because GPIO9 is a flash SPI pin. ESP32-C5 and
+	  ESP32-C61 use 5 because GPIO11 is the console UART TX. The
+	  bootloader muxes these pins on every boot when serial recovery
+	  is enabled.
+
+config ESP_SERIAL_BOOT_BAUDRATE
+	int "Serial recovery baud rate"
+	depends on !ESP_MCUBOOT_SERIAL_USB_SERIAL_JTAG
+	default 115200
+	help
+	  Baud rate for serial recovery.
+
+endif # ESP_MCUBOOT_SERIAL
+
+endmenu # Serial recovery
+
+choice
+	prompt "Console output"
+	default ESP_CONSOLE_UART
+	help
+	  Console used for bootloader logs. Use either UART or USB
+	  Serial/JTAG, not both.
+
+config ESP_CONSOLE_UART
+	bool "UART"
+
+config ESP_CONSOLE_USB_SERIAL_JTAG
+	bool "USB Serial/JTAG"
+	depends on ESP_USB_SERIAL_JTAG_SUPPORTED
+	help
+	  Print the console log on the USB Serial/JTAG controller.
+
+endchoice # Console output
+
+config ESP_CONSOLE_UART_NUM
+	int "Console UART number"
+	depends on ESP_CONSOLE_UART
+	default 0
+	help
+	  UART used for the console. UART0 is the ROM default.
+	  Keep this at 0 when a custom pinout is enabled.
+
+config ESP_CONSOLE_UART_CUSTOM
+	bool "Custom console UART pins"
+	depends on ESP_CONSOLE_UART
+	help
+	  Route the console UART to GPIOs other than the ROM defaults.
+	  UART number 0 must stay selected.
+
+config ESP_CONSOLE_UART_TX_GPIO
+	int "Console UART TX GPIO"
+	depends on ESP_CONSOLE_UART_CUSTOM
+	default 0
+	help
+	  TX GPIO for the console UART.
+
+config ESP_CONSOLE_UART_RX_GPIO
+	int "Console UART RX GPIO"
+	depends on ESP_CONSOLE_UART_CUSTOM
+	default 0
+	help
+	  RX GPIO for the console UART.
+
+choice
+	prompt "Image signature"
+	default ESP_SIGN_NONE
+	help
+	  Signature checked before an image is booted. None boots unsigned
+	  images. Generate a new key with imgtool instead of using the
+	  sample keys.
+
+config ESP_SIGN_NONE
+	bool "None"
+	help
+	  Do not verify image signatures.
+
+config ESP_SIGN_EC256
+	bool "ECDSA P-256"
+
+config ESP_SIGN_ED25519
+	bool "Ed25519"
+
+config ESP_SIGN_RSA
+	bool "RSA"
+
+endchoice # Image signature
+
+config ESP_SIGN_RSA_LEN
+	int "RSA key size"
+	depends on ESP_SIGN_RSA
+	default 2048
+	help
+	  RSA modulus length. Must be 2048 or 3072.
+
+config ESP_SIGN_KEY_FILE
+	string "Signing key file"
+	help
+	  PEM file passed to imgtool getpub. The public key is embedded
+	  in the bootloader. A relative path is taken from the MCUboot
+	  repository root. Generate a new key with imgtool instead of
+	  using the sample keys.
+
+choice
+	prompt "Crypto backend"
+	default ESP_USE_MBEDTLS
+	help
+	  Library used for image hash and signature verification.
+	  Mbed TLS is the supported backend. Tinycrypt is deprecated
+	  (https://github.com/mcu-tools/mcuboot/issues/2256).
+
+config ESP_USE_MBEDTLS
+	bool "Mbed TLS"
+	help
+	  Use Mbed TLS for image signing (EC256, Ed25519 and RSA).
+	  Ed25519 verification stays in the Fiat implementation. Mbed TLS
+	  supplies SHA-256 and SHA-512 for that path.
+
+config ESP_USE_TINYCRYPT
+	bool "Tinycrypt (deprecated)"
+	help
+	  Build the unmaintained Tinycrypt sources. A CMake warning is
+	  printed. Prefer Mbed TLS.
+
+endchoice # Crypto backend
+
+menu "Watchdog"
+
+config ESP_MCUBOOT_WDT_ENABLE
+	bool "Enable the bootloader watchdog"
+	default y
+	help
+	  Keep the watchdog running while the bootloader swaps images.
+	  The swap path feeds the watchdog.
+
+endmenu # Watchdog
+
+menu "Hardware secure boot"
+
+# Selected by the options below. No prompt: IDF treats these as internal.
+
+config SECURE_SIGNED_ON_BOOT
+	bool
+	default y
+	depends on SECURE_BOOT
+
+config SECURE_BOOT_V2_RSA_SUPPORTED
+	bool
+	default y
+	depends on SOC_SECURE_BOOT_V2_RSA || (MCUBOOT_TARGET = "esp32" && ESP32_REV_MIN_FULL >= 300)
+
+config SECURE_BOOT_V2_ECC_SUPPORTED
+	bool
+	default y
+	depends on SOC_SECURE_BOOT_V2_ECC
+
+config SECURE_BOOT_FLASH_ENC_KEYS_BURN_TOGETHER
+	bool
+	default y if SOC_EFUSE_CONSISTS_OF_ONE_KEY_BLOCK && SECURE_BOOT && SECURE_FLASH_ENC_ENABLED
+	# ESP32-C2 has one key block for SB and FE keys. These keys must be burned at the same time.
+
+config SECURE_ROM_DL_MODE_ENABLED
+	bool
+	default y if SOC_SUPPORTS_SECURE_DL_MODE && !SECURE_FLASH_ENCRYPTION_MODE_DEVELOPMENT
+
+config SECURE_BOOT
+	bool "Hardware Secure Boot in bootloader (READ DOCS FIRST)"
+	depends on SOC_SECURE_BOOT_SUPPORTED
+	help
+	  Build a bootloader which enables Secure Boot on first boot.
+
+	  Once enabled, Secure Boot will not boot a modified bootloader.
+	  There are implications for reflashing the bootloader once
+	  secure boot is enabled.
+
+	  When enabling secure boot, JTAG and ROM BASIC Interpreter are
+	  permanently disabled by default.
+
+choice
+	prompt "Select secure boot version"
+	depends on SECURE_BOOT
+	default SECURE_BOOT_V2_ENABLED
+	help
+	  Select the Secure Boot version. Secure Boot V2 is the RSA or
+	  ECDSA scheme, whichever this SoC implements.
+
+	  RSA is supported on ESP32 revision 3 onwards, ESP32-S2,
+	  ESP32-C3, and ESP32-S3. ECDSA is supported on ESP32-C2.
+	  Later SoCs follow the same split, from their capability file.
+
+	  RSA needs a larger key and is comparatively faster to verify
+	  than ECDSA. Secure Boot V1, the ESP32 AES scheme, is not built
+	  in this port.
+
+config SECURE_BOOT_V2_ENABLED
+	bool "Secure Boot version 2"
+	depends on SECURE_BOOT_V2_RSA_SUPPORTED || SECURE_BOOT_V2_ECC_SUPPORTED
+	help
+	  Build a bootloader which enables Secure Boot version 2 on first
+	  boot. Refer to the Secure Boot V2 documentation before enabling.
+
+endchoice # Select secure boot version
+
+choice
+	prompt "App Signing Scheme"
+	depends on SECURE_BOOT
+	default SECURE_SIGNED_APPS_RSA_SCHEME if SECURE_BOOT_V2_RSA_SUPPORTED
+	default SECURE_SIGNED_APPS_ECDSA_V2_SCHEME if SECURE_BOOT_V2_ECC_SUPPORTED
+	help
+	  Algorithm used to check the signature block appended to this
+	  bootloader with espsecure sign-data --version 2. The application
+	  in the MCUboot slot is signed separately with imgtool.
+
+	  On the first boot this bootloader verifies that block, hashes
+	  the public key, and burns the digest. Later boots are checked
+	  by the ROM before this bootloader runs. The scheme must match
+	  the block and the ROM verifier.
+
+	  RSA is used where the SoC supports secure boot v2 RSA, and
+	  ECDSA where it supports secure boot v2 ECC. Secure Boot V1
+	  is not built here.
+
+config SECURE_SIGNED_APPS_RSA_SCHEME
+	bool "RSA"
+	depends on SECURE_BOOT_V2_RSA_SUPPORTED
+	help
+	  Check an RSA-PSS signature block appended to the bootloader
+	  image. The public key in the block is hashed and burned to
+	  eFuse on first boot.
+	  ESP32 revision 3 onwards is included: its capability file has
+	  secure boot v1 only, and RSA v2 is used from that revision.
+
+config SECURE_SIGNED_APPS_ECDSA_V2_SCHEME
+	bool "ECDSA (V2)"
+	depends on SECURE_BOOT_V2_ECC_SUPPORTED
+	help
+	  Check an ECDSA signature block appended to the bootloader
+	  image. Used on ESP32-C2 and other SoCs with secure boot v2
+	  ECC. The public key in the block is hashed and burned to
+	  eFuse on first boot.
+
+endchoice # App Signing Scheme
+
+choice
+	prompt "ECDSA key size"
+	depends on SECURE_SIGNED_APPS_ECDSA_V2_SCHEME
+	default SECURE_BOOT_ECDSA_KEY_LEN_256_BITS
+	help
+	  Select the ECDSA key size.
+
+config SECURE_BOOT_ECDSA_KEY_LEN_256_BITS
+	bool "Using ECC curve NISTP256 (Recommended)"
+	depends on SECURE_SIGNED_APPS_ECDSA_V2_SCHEME
+
+endchoice # ECDSA key size
+
+config SECURE_BOOT_ENABLE_AGGRESSIVE_KEY_REVOKE
+	bool "Aggressive key revoke strategy"
+	depends on SECURE_BOOT && SOC_SUPPORT_SECURE_BOOT_REVOKE_KEY
+	help
+	  If this option is set, the ROM bootloader will revoke the public
+	  key digest burned in efuse block if it fails to verify the
+	  signature of the software bootloader with it.
+	  Revocation of keys does not happen when enabling secure boot.
+	  Once secure boot is enabled, key revocation checks will be done
+	  on subsequent boot-up, while verifying the software bootloader.
+
+	  This feature provides a strong resistance against physical
+	  attacks on the device.
+
+	  NOTE: Once a digest slot is revoked, it can never be used again
+	  to verify an image. This can lead to permanent bricking of the
+	  device, in case all keys are revoked because of signature
+	  verification failure.
+
+config SECURE_BOOT_V2_ALLOW_EFUSE_RD_DIS
+	bool "Do not disable the ability to further read protect eFuses"
+	depends on SECURE_BOOT_V2_ENABLED
+	help
+	  If not set (default, recommended), on first boot the bootloader
+	  will burn the WR_DIS_RD_DIS efuse when Secure Boot is enabled.
+	  This prevents any more efuses from being read protected.
+
+	  If this option is set, it will remain possible to write the
+	  EFUSE_RD_DIS efuse field after Secure Boot is enabled. This may
+	  allow an attacker to read-protect the BLK2 efuse (for ESP32) and
+	  BLOCK4-BLOCK10 (BLOCK_KEY0-BLOCK_KEY5 on other chips) holding the
+	  secure boot public key digest, causing an immediate denial of
+	  service and possibly allowing an additional fault injection
+	  attack to bypass the signature protection.
+
+	  The option must be set when you need to program any read-protected
+	  key type into the efuses, for example HMAC or ECDSA, after secure
+	  boot has already been enabled on the device.
+
+	  NOTE: Once a BLOCK is read-protected, the application will read
+	  all zeros from that block.
+
+	  NOTE: If UART ROM download mode is permanently disabled or
+	  switched to secure mode, espefuse can no longer read or write
+	  efuses. Efuses can still be read or written from the application.
+
+config SECURE_BOOT_INSECURE
+	bool "Allow potentially insecure options"
+	depends on SECURE_BOOT
+	help
+	  You can disable some of the default protections offered by secure
+	  boot, in order to enable testing or a custom combination of
+	  security features.
+
+	  Only enable these options if you are very sure.
+
+	  Refer to the Secure Boot documentation before enabling.
+
+endmenu # Hardware secure boot
+
+menu "Hardware flash encryption"
+
+config SECURE_FLASH_ENC_ENABLED
+	bool "Flash encryption on boot (READ DOCS FIRST)"
+	depends on SOC_FLASH_ENC_SUPPORTED
+	help
+	  If this option is set, flash contents will be encrypted by the
+	  bootloader on first boot.
+
+	  Note: After first boot, the system will be permanently encrypted.
+	  Re-flashing an encrypted system is complicated and not always
+	  possible.
+
+	  Read
+	  https://docs.espressif.com/projects/esp-idf/en/latest/security/flash-encryption.html
+	  before enabling.
+
+choice
+	prompt "Size of generated XTS-AES key"
+	depends on SOC_FLASH_ENCRYPTION_XTS_AES_OPTIONS && SECURE_FLASH_ENC_ENABLED
+	default SECURE_FLASH_ENCRYPTION_AES128 if SOC_FLASH_ENCRYPTION_XTS_AES_128 && !(MCUBOOT_TARGET = "esp32c2" && SECURE_BOOT)
+	default SECURE_FLASH_ENCRYPTION_AES128_DERIVED if SOC_FLASH_ENCRYPTION_XTS_AES_128_DERIVED
+	default SECURE_FLASH_ENCRYPTION_AES256 if SOC_FLASH_ENCRYPTION_XTS_AES_256
+	help
+	  Size of generated XTS-AES key.
+
+	  AES-128 (derived) uses a 256-bit key (32 bytes) derived from
+	  128 bits (16 bytes) burned in half an eFuse key block.
+	  Internally, it calculates SHA256 of those 128 bits.
+	  AES-128 uses a 256-bit key (32 bytes) which occupies one eFuse
+	  key block.
+	  AES-256 uses a 512-bit key (64 bytes) which occupies two eFuse
+	  key blocks.
+
+	  This setting is ignored if either type of key is already burned
+	  to eFuse before the first boot. In this case, the pre-burned key
+	  is used and no new key is generated.
+
+config SECURE_FLASH_ENCRYPTION_AES128_DERIVED
+	bool "AES-128 key derived from 128 bits (SHA256(128 bits))"
+	depends on SOC_FLASH_ENCRYPTION_XTS_AES_128_DERIVED
+
+config SECURE_FLASH_ENCRYPTION_AES128
+	bool "AES-128 (256-bit key)"
+	depends on SOC_FLASH_ENCRYPTION_XTS_AES_128 && !(MCUBOOT_TARGET = "esp32c2" && SECURE_BOOT)
+
+config SECURE_FLASH_ENCRYPTION_AES256
+	bool "AES-256 (512-bit key)"
+	depends on SOC_FLASH_ENCRYPTION_XTS_AES_256
+
+endchoice # Size of generated XTS-AES key
+
+choice
+	prompt "Usage mode"
+	depends on SECURE_FLASH_ENC_ENABLED
+	default SECURE_FLASH_ENCRYPTION_MODE_DEVELOPMENT
+	help
+	  By default Development mode is enabled which allows ROM download
+	  mode to perform flash encryption operations (plaintext is sent to
+	  the device, and it encrypts it internally and writes ciphertext
+	  to flash.) This mode is not secure, it's possible for an attacker
+	  to write their own chosen plaintext to flash.
+
+	  Release mode should always be selected for production or
+	  manufacturing. Once enabled it's no longer possible for the
+	  device in ROM Download Mode to use the flash encryption hardware.
+
+	  When the virtual eFuse is enabled, Release mode is not available.
+	  Refer to the Flash Encryption section of the ESP-IDF Programmer's
+	  Guide for details.
+
+config SECURE_FLASH_ENCRYPTION_MODE_DEVELOPMENT
+	bool "Development (NOT SECURE)"
+	select SECURE_FLASH_UART_BOOTLOADER_ALLOW_ENC
+
+config SECURE_FLASH_ENCRYPTION_MODE_RELEASE
+	bool "Release"
+	depends on !EFUSE_VIRTUAL
+
+endchoice # Usage mode
+
+config SECURE_FLASH_HAS_WRITE_PROTECTION_CACHE
+	bool
+	default y if (SOC_EFUSE_DIS_ICACHE || MCUBOOT_TARGET = "esp32") && SECURE_FLASH_ENC_ENABLED
+
+menu "Potentially insecure options"
+	visible if SECURE_BOOT_INSECURE || SECURE_FLASH_ENCRYPTION_MODE_DEVELOPMENT
+
+config SECURE_BOOT_ALLOW_ROM_BASIC
+	bool "Leave ROM BASIC Interpreter available on reset"
+	depends on (SECURE_BOOT_INSECURE || SECURE_FLASH_ENCRYPTION_MODE_DEVELOPMENT) && MCUBOOT_TARGET = "esp32"
+	help
+	  By default, the BASIC ROM Console starts on reset if no valid
+	  bootloader is read from the flash.
+
+	  When either flash encryption or secure boot are enabled, the
+	  default is to disable this BASIC fallback mode permanently via
+	  eFuse.
+
+	  If this option is set, this eFuse is not burned and the BASIC
+	  ROM Console may remain accessible. Only set this option in
+	  testing environments.
+
+config SECURE_BOOT_ALLOW_JTAG
+	bool "Allow JTAG Debugging"
+	depends on SECURE_BOOT_INSECURE || SECURE_FLASH_ENCRYPTION_MODE_DEVELOPMENT
+	select SECURE_FLASH_SKIP_WRITE_PROTECTION_CACHE if SECURE_FLASH_HAS_WRITE_PROTECTION_CACHE
+	help
+	  If not set (default), the bootloader will permanently disable
+	  JTAG (across the entire chip) on first boot when either secure
+	  boot or flash encryption is enabled.
+
+	  Setting this option leaves JTAG on for debugging, which negates
+	  all protections of flash encryption and some of the protections
+	  of secure boot.
+
+	  Only set this option in testing environments.
+
+config SECURE_FLASH_UART_BOOTLOADER_ALLOW_ENC
+	bool "Leave UART bootloader encryption enabled"
+	depends on SECURE_FLASH_ENCRYPTION_MODE_DEVELOPMENT
+	select SECURE_FLASH_SKIP_WRITE_PROTECTION_CACHE if SECURE_FLASH_HAS_WRITE_PROTECTION_CACHE
+	help
+	  If not set (default), the bootloader will permanently disable
+	  UART bootloader encryption access on first boot. If set, the
+	  UART bootloader will still be able to access hardware encryption.
+
+	  It is recommended to only set this option in testing environments.
+	  Development mode selects this option.
+
+config SECURE_FLASH_UART_BOOTLOADER_ALLOW_DEC
+	bool "Leave UART bootloader decryption enabled"
+	depends on SECURE_FLASH_ENCRYPTION_MODE_DEVELOPMENT && MCUBOOT_TARGET = "esp32"
+	help
+	  If not set (default), the bootloader will permanently disable
+	  UART bootloader decryption access on first boot. If set, the UART
+	  bootloader will still be able to access hardware decryption.
+
+	  Only set this option in testing environments. Setting this option
+	  allows complete bypass of flash encryption.
+
+config SECURE_FLASH_UART_BOOTLOADER_ALLOW_CACHE
+	bool "Leave UART bootloader flash cache enabled"
+	depends on SECURE_FLASH_ENCRYPTION_MODE_DEVELOPMENT && (MCUBOOT_TARGET = "esp32" || SOC_EFUSE_DIS_DOWNLOAD_ICACHE || SOC_EFUSE_DIS_DOWNLOAD_DCACHE)
+	select SECURE_FLASH_SKIP_WRITE_PROTECTION_CACHE if SECURE_FLASH_HAS_WRITE_PROTECTION_CACHE
+	help
+	  If not set (default), the bootloader will permanently disable
+	  UART bootloader flash cache access on first boot. If set, the
+	  UART bootloader will still be able to access the flash cache.
+
+	  Only set this option in testing environments.
+
+config SECURE_FLASH_REQUIRE_ALREADY_ENABLED
+	bool "Require flash encryption to be already enabled"
+	depends on SECURE_FLASH_ENCRYPTION_MODE_DEVELOPMENT
+	help
+	  If not set (default), and flash encryption is not yet enabled in
+	  eFuses, the bootloader will enable flash encryption: generate the
+	  flash encryption key and program eFuses.
+	  If this option is set, and flash encryption is not yet enabled,
+	  the bootloader will error out and reboot.
+	  If flash encryption is enabled in eFuses, this option does not
+	  change the bootloader behavior.
+
+	  Only use this option in testing environments, to avoid accidentally
+	  enabling flash encryption on the wrong device. The device needs to
+	  have flash encryption already enabled using espefuse.
+
+config SECURE_FLASH_SKIP_WRITE_PROTECTION_CACHE
+	bool "Skip write-protection of DIS_CACHE (DIS_ICACHE, DIS_DCACHE)"
+	depends on SECURE_FLASH_HAS_WRITE_PROTECTION_CACHE
+	help
+	  If not set (default, recommended), on the first boot the
+	  bootloader will burn the write-protection of DIS_CACHE (ESP32)
+	  or DIS_ICACHE/DIS_DCACHE (other chips) when Flash Encryption is
+	  enabled. Write protection for the cache disable eFuse prevents
+	  the chip from being blocked if it is set by accident. The
+	  bootloader uses the cache, so disabling it makes the chip
+	  useless. Other eFuses share the same write-protection bit (see
+	  the list below), so write-protection is skipped when UART
+	  encryption, JTAG, or UART flash cache is left enabled. That
+	  leaves a chance to turn the chip into release mode later.
+
+	  List of eFuses with the same write protection bit:
+
+	  ESP32: MAC, MAC_CRC, DISABLE_APP_CPU, DISABLE_BT, DIS_CACHE,
+	  VOL_LEVEL_HP_INV.
+
+	  ESP32-C3: DIS_ICACHE, DIS_USB_JTAG, DIS_DOWNLOAD_ICACHE,
+	  DIS_USB_SERIAL_JTAG, DIS_FORCE_DOWNLOAD, DIS_TWAI,
+	  JTAG_SEL_ENABLE, DIS_PAD_JTAG, DIS_DOWNLOAD_MANUAL_ENCRYPT.
+
+	  ESP32-C6: SWAP_UART_SDIO_EN, DIS_ICACHE, DIS_USB_JTAG,
+	  DIS_DOWNLOAD_ICACHE, DIS_USB_SERIAL_JTAG, DIS_FORCE_DOWNLOAD,
+	  DIS_TWAI, JTAG_SEL_ENABLE, DIS_PAD_JTAG,
+	  DIS_DOWNLOAD_MANUAL_ENCRYPT.
+
+	  ESP32-H2: DIS_ICACHE, DIS_USB_JTAG, POWERGLITCH_EN,
+	  DIS_FORCE_DOWNLOAD, SPI_DOWNLOAD_MSPI_DIS, DIS_TWAI,
+	  JTAG_SEL_ENABLE, DIS_PAD_JTAG, DIS_DOWNLOAD_MANUAL_ENCRYPT,
+	  DIS_USB_SERIAL_JTAG.
+
+	  ESP32-S2: DIS_ICACHE, DIS_DCACHE, DIS_DOWNLOAD_ICACHE,
+	  DIS_DOWNLOAD_DCACHE, DIS_FORCE_DOWNLOAD, DIS_USB, DIS_TWAI,
+	  DIS_BOOT_REMAP, SOFT_DIS_JTAG, HARD_DIS_JTAG,
+	  DIS_DOWNLOAD_MANUAL_ENCRYPT.
+
+	  ESP32-S3: DIS_ICACHE, DIS_DCACHE, DIS_DOWNLOAD_ICACHE,
+	  DIS_DOWNLOAD_DCACHE, DIS_FORCE_DOWNLOAD, DIS_USB_OTG, DIS_TWAI,
+	  DIS_APP_CPU, DIS_PAD_JTAG, DIS_DOWNLOAD_MANUAL_ENCRYPT,
+	  DIS_USB_JTAG, DIS_USB_SERIAL_JTAG, STRAP_JTAG_SEL, USB_PHY_SEL.
+
+endmenu # Potentially insecure options
+
+config SECURE_FLASH_PSEUDO_ROUND_FUNC
+	bool "Permanently enable XTS-AES's pseudo rounds function"
+	default y if SECURE_FLASH_ENCRYPTION_MODE_RELEASE
+	default n
+	depends on SECURE_FLASH_ENC_ENABLED && SOC_FLASH_ENCRYPTION_XTS_AES_SUPPORT_PSEUDO_ROUND
+	help
+	  If set (default in release mode), the bootloader will permanently
+	  enable the XTS-AES peripheral's pseudo rounds function.
+	  Note: Enabling this config would burn an eFuse.
+	  ESP32-P4 has the capability, but the ESP-IDF 6.0.0 source
+	  does not read this option. A newer ESP-IDF revision burns
+	  it on first boot when the minimum chip revision is 3.0 or
+	  newer.
+
+choice
+	prompt "Strength of the pseudo rounds function"
+	depends on SECURE_FLASH_PSEUDO_ROUND_FUNC
+	default SECURE_FLASH_PSEUDO_ROUND_FUNC_STRENGTH_LOW
+	help
+	  The strength of the pseudo rounds function can be configured to
+	  low, medium and high, each denoting the values that would be
+	  stored in the eFuse field. By default the value is set to low.
+	  Level 0 would disable the function, so it is not a choice here.
+
+	  Set the required strength during the first boot. Updating it
+	  later can be impossible once the shared write-protection bit is
+	  burned.
+
+	  Increasing the strength provides higher security but slows down
+	  the flash encryption and decryption operations.
+
+config SECURE_FLASH_PSEUDO_ROUND_FUNC_STRENGTH_LOW
+	bool "Low"
+
+config SECURE_FLASH_PSEUDO_ROUND_FUNC_STRENGTH_MEDIUM
+	bool "Medium"
+
+config SECURE_FLASH_PSEUDO_ROUND_FUNC_STRENGTH_HIGH
+	bool "High"
+
+endchoice # Strength of the pseudo rounds function
+
+config SECURE_FLASH_PSEUDO_ROUND_FUNC_STRENGTH
+	int
+	default 1 if SECURE_FLASH_PSEUDO_ROUND_FUNC_STRENGTH_LOW
+	default 2 if SECURE_FLASH_PSEUDO_ROUND_FUNC_STRENGTH_MEDIUM
+	default 3 if SECURE_FLASH_PSEUDO_ROUND_FUNC_STRENGTH_HIGH
+
+choice
+	prompt "UART ROM download mode"
+	depends on SECURE_BOOT_V2_ENABLED
+	depends on !(MCUBOOT_TARGET = "esp32" && ESP32_REV_MIN_FULL < 300)
+	default SECURE_ENABLE_SECURE_ROM_DL_MODE if SECURE_ROM_DL_MODE_ENABLED
+	default SECURE_INSECURE_ALLOW_DL_MODE
+	help
+	  What the bootloader burns into the UART download-mode eFuse
+	  when secure boot v2 is enabled. Flash encryption alone does
+	  not change download mode.
+
+config SECURE_DISABLE_ROM_DL_MODE
+	bool "UART ROM download mode (Permanently disabled (recommended))"
+	help
+	  If set, during startup the bootloader will burn an eFuse bit to
+	  permanently disable the UART ROM Download Mode. This prevents any
+	  future use of esptool, espefuse and similar tools.
+
+	  Once disabled, if the SoC is booted with strapping pins set for
+	  ROM Download Mode then an error is printed instead.
+
+	  It is recommended to enable this option in any production
+	  application where Flash Encryption and/or Secure Boot is enabled
+	  and access to Download Mode is not required.
+
+config SECURE_ENABLE_SECURE_ROM_DL_MODE
+	bool "UART ROM download mode (Permanently switch to Secure mode (recommended))"
+	depends on SOC_SUPPORTS_SECURE_DL_MODE
+	help
+	  If set, during startup the bootloader will burn an eFuse bit to
+	  permanently switch the UART ROM Download Mode into a separate
+	  Secure Download mode. This option can only work if Download Mode
+	  is not already disabled by eFuse.
+
+	  Secure Download mode limits the use of Download Mode functions to
+	  update SPI config, changing baud rate, basic flash write and a
+	  command to return a summary of currently enabled security
+	  features (get-security-info).
+
+	  Secure Download mode is not compatible with the esptool flasher
+	  stub, espefuse, read/writing memory or registers, encrypted
+	  download, or any other features that interact with unsupported
+	  Download Mode commands.
+
+	  Secure Download mode should be enabled in any application where
+	  Flash Encryption and/or Secure Boot is enabled. Disabling this
+	  option does not immediately cancel the benefits of the security
+	  features, but it increases the potential attack surface for an
+	  attacker to try and bypass them with a successful physical
+	  attack.
+
+	  Note: Secure Download mode is not available for ESP32.
+
+config SECURE_INSECURE_ALLOW_DL_MODE
+	bool "UART ROM download mode (Enabled (not recommended))"
+	help
+	  This is a potentially insecure option.
+	  Enabling this option will allow the full UART download mode to
+	  stay enabled. This option SHOULD NOT BE ENABLED for production
+	  use cases. The secure-feature sources do not burn a
+	  download-mode eFuse for this choice.
+
+endchoice # UART ROM download mode
+
+endmenu # Hardware flash encryption
+
+menu "Virtual eFuse"
+
+config EFUSE_VIRTUAL
+	bool "Emulate eFuses in RAM"
+	help
+	  Emulate eFuse blocks instead of burning them. Intended for
+	  development.
+
+config EFUSE_VIRTUAL_KEEP_IN_FLASH
+	bool "Keep the virtual eFuse in flash"
+	depends on EFUSE_VIRTUAL
+	help
+	  Store the emulated eFuse in a flash region so it survives reset.
+
+config EFUSE_VIRTUAL_OFFSET
+	hex "Virtual eFuse flash offset"
+	depends on EFUSE_VIRTUAL_KEEP_IN_FLASH
+	default 0x10000
+	help
+	  Flash offset of the emulated eFuse. Must not overlap the
+	  bootloader, image slots or scratch area.
+
+config EFUSE_VIRTUAL_SIZE
+	hex "Virtual eFuse size"
+	depends on EFUSE_VIRTUAL_KEEP_IN_FLASH
+	default 0x2000
+	help
+	  Size of the flash region used for the emulated eFuse.
+
+endmenu # Virtual eFuse
