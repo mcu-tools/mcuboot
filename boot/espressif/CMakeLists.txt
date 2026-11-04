@@ -19,6 +19,22 @@ set(APP_NAME mcuboot_${MCUBOOT_TARGET})
 set(APP_EXECUTABLE ${APP_NAME}.elf)
 set(EXPECTED_IDF_HAL_VERSION "6.0.0")
 
+# Resolved before Kconfig so the SoC capability file can be sourced.
+if(NOT DEFINED ESP_HAL_PATH)
+  if(DEFINED ENV{ESP_HAL_PATH})
+    set(ESP_HAL_PATH $ENV{ESP_HAL_PATH})
+  else()
+    message(WARNING "ESP_HAL_PATH not defined, checking if IDF_PATH exists.")
+    if(DEFINED ENV{IDF_PATH})
+      set(ESP_HAL_PATH $ENV{IDF_PATH})
+      message("IDF installation found in the system, using IDF_PATH as ESP_HAL_PATH.")
+    else()
+      message(FATAL_ERROR "Please set -DESP_HAL_PATH parameter or define ESP_HAL_PATH environment variable.")
+    endif()
+  endif()
+endif()
+message(STATUS "Defined ESP_HAL_PATH: ${ESP_HAL_PATH}")
+
 project(mcuboot_${MCUBOOT_TARGET})
 
 add_executable(
@@ -48,19 +64,124 @@ if("${MCUBOOT_ARCH}" STREQUAL "riscv")
   add_definitions(-D__riscv)
 endif()
 
-# Set MCUboot Espressif Port configuration file
-if(NOT DEFINED MCUBOOT_CONFIG_FILE)
-  set(MCUBOOT_CONFIG_FILE "${ESPRESSIF_PORT_DIR}/port/${MCUBOOT_TARGET}/bootloader.conf")
-  message(STATUS "MCUBOOT_CONFIG_FILE: ${MCUBOOT_CONFIG_FILE}")
+# Resolve Kconfig into CMake variables and compile definitions.
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+execute_process(
+  COMMAND ${Python3_EXECUTABLE} -c "import kconfiglib"
+  RESULT_VARIABLE KCONFIGLIB_IMPORT
+  OUTPUT_QUIET
+  ERROR_QUIET
+)
+if(NOT KCONFIGLIB_IMPORT EQUAL 0)
+  message(FATAL_ERROR
+    "kconfiglib is required to configure the MCUboot Espressif port. "
+    "Install it with: ${Python3_EXECUTABLE} -m pip install -r ${ESPRESSIF_PORT_DIR}/tools/requirements.txt")
 endif()
 
-string(REPLACE " " ";" MCUBOOT_CONFIG_FILE_LIST "${MCUBOOT_CONFIG_FILE}")
-foreach(CONFIG_FILE ${MCUBOOT_CONFIG_FILE_LIST})
-  if(NOT EXISTS "${CONFIG_FILE}")
+set(MCUBOOT_KCONFIG_DIR "${CMAKE_CURRENT_BINARY_DIR}/kconfig")
+set(MCUBOOT_KCONFIG_FILE "${ESPRESSIF_PORT_DIR}/Kconfig")
+set(MCUBOOT_DEFAULT_CONF "${ESPRESSIF_PORT_DIR}/port/${MCUBOOT_TARGET}/bootloader.conf")
+set(MCUBOOT_CONF_OUT "${MCUBOOT_KCONFIG_DIR}/mcuboot.conf")
+set(MCUBOOT_CONF_CMAKE "${MCUBOOT_KCONFIG_DIR}/mcuboot_config.cmake")
+file(MAKE_DIRECTORY "${MCUBOOT_KCONFIG_DIR}")
+
+if(NOT EXISTS "${MCUBOOT_DEFAULT_CONF}")
+  message(FATAL_ERROR "MCUboot default configuration does not exist at ${MCUBOOT_DEFAULT_CONF}")
+endif()
+
+set(MCUBOOT_KCONFIG_ARGS
+  --kconfig "${MCUBOOT_KCONFIG_FILE}"
+  --target "${MCUBOOT_TARGET}"
+  --hal-path "${ESP_HAL_PATH}"
+  --defaults "${MCUBOOT_DEFAULT_CONF}"
+  --config "${MCUBOOT_CONF_OUT}"
+  --cmake "${MCUBOOT_CONF_CMAKE}"
+)
+
+set(MCUBOOT_CONFIG_FILE_LIST "")
+if(NOT "${MCUBOOT_CONFIG_FILE}" STREQUAL "")
+  string(REPLACE " " ";" MCUBOOT_CONFIG_FILE_LIST "${MCUBOOT_CONFIG_FILE}")
+  set(_mcuboot_config_abs "")
+  foreach(CONFIG_FILE ${MCUBOOT_CONFIG_FILE_LIST})
+    get_filename_component(CONFIG_FILE "${CONFIG_FILE}" ABSOLUTE
+      BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+    if(NOT EXISTS "${CONFIG_FILE}")
       message(FATAL_ERROR "MCUboot configuration file does not exist at ${CONFIG_FILE}")
-  endif()
-  parse_and_set_config_file(${CONFIG_FILE})
+    endif()
+    list(APPEND MCUBOOT_KCONFIG_ARGS --fragment "${CONFIG_FILE}")
+    list(APPEND _mcuboot_config_abs "${CONFIG_FILE}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CONFIG_FILE}")
+  endforeach()
+  set(MCUBOOT_CONFIG_FILE_LIST "${_mcuboot_config_abs}")
+endif()
+
+# A -DCONFIG_ESP_FLASH_SIZE= from the CMake command line is a cache entry.
+# The generated configuration would otherwise hide it with the bootloader.conf value.
+if(DEFINED CACHE{CONFIG_ESP_FLASH_SIZE})
+  file(WRITE "${MCUBOOT_KCONFIG_DIR}/cmdline.conf"
+    "CONFIG_ESP_FLASH_SIZE=$CACHE{CONFIG_ESP_FLASH_SIZE}\n")
+  list(APPEND MCUBOOT_KCONFIG_ARGS --fragment "${MCUBOOT_KCONFIG_DIR}/cmdline.conf")
+endif()
+
+# Keep a menuconfig edit across reconfigure, and drop it when an input changes.
+set(MCUBOOT_INPUTS_HASH_FILE "${MCUBOOT_KCONFIG_DIR}/inputs.sha256")
+set(MCUBOOT_INPUTS_HASH "${MCUBOOT_TARGET}\n${ESP_HAL_PATH}\n")
+foreach(input "${MCUBOOT_KCONFIG_FILE}" "${MCUBOOT_DEFAULT_CONF}"
+    "${ESPRESSIF_PORT_DIR}/tools/kconfig_gen.py"
+    "${ESP_HAL_PATH}/components/soc/${MCUBOOT_TARGET}/include/soc/Kconfig.soc_caps.in"
+    ${MCUBOOT_CONFIG_FILE_LIST})
+  file(SHA256 "${input}" input_hash)
+  string(APPEND MCUBOOT_INPUTS_HASH "${input_hash}\n")
 endforeach()
+if(DEFINED CACHE{CONFIG_ESP_FLASH_SIZE})
+  string(APPEND MCUBOOT_INPUTS_HASH "CONFIG_ESP_FLASH_SIZE=$CACHE{CONFIG_ESP_FLASH_SIZE}\n")
+endif()
+set(MCUBOOT_INPUTS_HASH_PREV "")
+if(EXISTS "${MCUBOOT_INPUTS_HASH_FILE}")
+  file(READ "${MCUBOOT_INPUTS_HASH_FILE}" MCUBOOT_INPUTS_HASH_PREV)
+endif()
+if(EXISTS "${MCUBOOT_CONF_OUT}")
+  if("${MCUBOOT_INPUTS_HASH}" STREQUAL "${MCUBOOT_INPUTS_HASH_PREV}")
+    list(APPEND MCUBOOT_KCONFIG_ARGS --load-saved)
+  else()
+    message(WARNING "MCUboot configuration inputs changed, regenerating ${MCUBOOT_CONF_OUT}")
+  endif()
+endif()
+
+execute_process(
+  COMMAND ${Python3_EXECUTABLE} ${ESPRESSIF_PORT_DIR}/tools/kconfig_gen.py ${MCUBOOT_KCONFIG_ARGS}
+  RESULT_VARIABLE MCUBOOT_KCONFIG_RESULT
+  ERROR_VARIABLE MCUBOOT_KCONFIG_STDERR
+)
+if(NOT MCUBOOT_KCONFIG_RESULT EQUAL 0)
+  message(FATAL_ERROR
+    "Failed to generate the MCUboot configuration.\n${MCUBOOT_KCONFIG_STDERR}")
+elseif(NOT "${MCUBOOT_KCONFIG_STDERR}" STREQUAL "")
+  message(WARNING "${MCUBOOT_KCONFIG_STDERR}")
+endif()
+file(WRITE "${MCUBOOT_INPUTS_HASH_FILE}" "${MCUBOOT_INPUTS_HASH}")
+
+include(${MCUBOOT_CONF_CMAKE})
+message(STATUS "MCUboot configuration: ${MCUBOOT_CONF_OUT}")
+
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+  "${MCUBOOT_KCONFIG_FILE}"
+  "${MCUBOOT_DEFAULT_CONF}"
+  "${MCUBOOT_CONF_OUT}"
+  "${ESPRESSIF_PORT_DIR}/tools/kconfig_gen.py"
+  "${ESP_HAL_PATH}/components/soc/${MCUBOOT_TARGET}/include/soc/Kconfig.soc_caps.in"
+)
+
+add_custom_target(menuconfig
+  COMMAND ${CMAKE_COMMAND} -E env
+    MCUBOOT_TARGET=${MCUBOOT_TARGET}
+    ESP_HAL_PATH=${ESP_HAL_PATH}
+    KCONFIG_CONFIG=${MCUBOOT_CONF_OUT}
+    ${Python3_EXECUTABLE} -m menuconfig ${MCUBOOT_KCONFIG_FILE}
+  COMMAND ${CMAKE_COMMAND} -S ${CMAKE_SOURCE_DIR} -B ${CMAKE_BINARY_DIR}
+  USES_TERMINAL
+  COMMENT "MCUboot Espressif port menuconfig"
+)
 
 # Fetch and set toolchain
 if(NOT DEFINED CMAKE_TOOLCHAIN_FILE)
@@ -129,22 +250,6 @@ execute_process(
   OUTPUT_STRIP_TRAILING_WHITESPACE
   )
 add_definitions(-DMCUBOOT_VER=\"${MCUBOOT_VER}\")
-
-# Set Espressif HAL to use
-if(NOT DEFINED ESP_HAL_PATH)
-  if(DEFINED ENV{ESP_HAL_PATH})
-    set(ESP_HAL_PATH $ENV{ESP_HAL_PATH})
-  else()
-    message(WARNING "ESP_HAL_PATH not defined, checking if IDF_PATH exists.")
-    if(DEFINED ENV{IDF_PATH})
-      set(ESP_HAL_PATH $ENV{IDF_PATH})
-      message("IDF installation found in the system, using IDF_PATH as ESP_HAL_PATH.")
-    else ()
-      message(FATAL_ERROR "Please set -DESP_HAL_PATH parameter or define ESP_HAL_PATH environment variable.")
-    endif()
-  endif()
-endif()
-message(STATUS "Defined ESP_HAL_PATH: ${ESP_HAL_PATH}")
 
 # Verify from which IDF version the HAL is based on
 set(IDF_VER_HEADER_FILE "${ESP_HAL_PATH}/components/esp_common/include/esp_idf_version.h")
