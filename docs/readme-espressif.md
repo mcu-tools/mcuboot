@@ -93,9 +93,17 @@ The following instructions considers a MCUboot Espressif port standalone build.
 ## [Building the bootloader itself](#building-the-bootloader-itself)
 
 The MCUboot Espressif port bootloader is built using the toolchain and tools provided by Espressif.
-Additional configuration related to MCUboot features and slot partitioning may be made using the
-`port/<TARGET>/bootloader.conf` file or passing a custom config file using the
-`-DMCUBOOT_CONFIG_FILE` argument on the first step below.
+Feature and partition settings are Kconfig symbols. Each SoC has defaults in
+`port/<TARGET>/bootloader.conf`. Change them with `menuconfig` after the CMake step below, or pass
+extra `KEY=value` fragments with `-DMCUBOOT_CONFIG_FILE` (separate multiple files with `;`).
+Fragments override `bootloader.conf`. A `menuconfig` session is kept until `Kconfig`,
+`bootloader.conf` or a fragment changes. The configuration is then regenerated with a warning.
+
+The ESP-IDF Python environment already includes Kconfig support. For another Python interpreter, install it once:
+
+```bash
+pip3 install -r <MCUBOOT_DIR>/boot/espressif/tools/requirements.txt
+```
 
 ---
 ***Note***
@@ -115,11 +123,17 @@ Additional configuration related to MCUboot features and slot partitioning may b
     ```
 
     ```bash
+    ninja -C build menuconfig
+    ```
+
+    ```bash
     ninja -C build/
     ```
 
     ---
     ***Note***
+
+    *`menuconfig` is optional. Without it, the build uses `port/<TARGET>/bootloader.conf`.*
 
     *If using ESP-IDF as HAL layer source, `ESP_HAL_PATH` can be ommited.*
 
@@ -346,10 +360,11 @@ MCUboot header.
 ## [Secure Boot](#secure-boot)
 
 The Secure Boot implementation is based on
-[IDF's Secure Boot V2](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/security/secure-boot-v2.html),
-is hardware-assisted and RSA based - except ESP32-C2 and ESP32-C61, which use ECDSA signing scheme - and has the
-role for ensuring that only authorized code will be executed on the device. This is done through
-bootloader signature checking by the ROM bootloader.
+[IDF's Secure Boot V2](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/security/secure-boot-v2.html)
+and is hardware-assisted. The default signing scheme is RSA, except on ESP32-C2 and ESP32-C61, which
+use ECDSA. ESP32-C5, ESP32-C6, ESP32-H2, and ESP32-P4 implement both and default to RSA. Secure boot
+ensures that only authorized code will be executed on the device, by ROM bootloader signature
+checking of this bootloader.
 
 ***Note***: ROM bootloader is the First Stage Bootloader, while the Espressif MCUboot port is the
 Second Stage Bootloader.
@@ -361,23 +376,20 @@ In order to build the bootloader with the feature on, the following configuratio
 ```
 CONFIG_SECURE_BOOT=1
 CONFIG_SECURE_BOOT_V2_ENABLED=1
-CONFIG_SECURE_SIGNED_ON_BOOT=1
 ```
 
-For the currently supported chips, with exception of ESP32-C2 and ESP32-C61, enable RSA signing scheme:
+`CONFIG_SECURE_SIGNED_ON_BOOT` is selected together with hardware secure boot. It is not a separate switch.
+
+For the currently supported chips, with exception of ESP32-C2 and ESP32-C61, enable the RSA signing scheme. The option is hidden on SoCs whose ROM has no RSA secure boot v2:
 
 ```
 CONFIG_SECURE_SIGNED_APPS_RSA_SCHEME=1
-CONFIG_SECURE_BOOT_SUPPORTS_RSA=1
 ```
 
-For ESP32-C2 and ESP32-C61, enable ECDSA signing scheme and, if working with Flash Encryption too, enable the
-configuration to burn keys to efuse together:
+For ESP32-C2 and ESP32-C61, enable the ECDSA v2 signing scheme. ESP32-C5, ESP32-C6, ESP32-H2, and ESP32-P4 also offer it; leave RSA selected unless the bootloader signature block was produced with ECDSA. ESP32-C2 has one eFuse key block for secure boot and flash encryption, so `CONFIG_SECURE_BOOT_FLASH_ENC_KEYS_BURN_TOGETHER` is selected when both features are enabled:
 
 ```
 CONFIG_SECURE_SIGNED_APPS_ECDSA_V2_SCHEME=1
-
-CONFIG_SECURE_BOOT_FLASH_ENC_KEYS_BURN_TOGETHER=1
 ```
 
 ---
@@ -387,8 +399,8 @@ CONFIG_SECURE_BOOT_FLASH_ENC_KEYS_BURN_TOGETHER=1
 enabled and also to avoid any unrecoverable/permanent state change:*
 
 ```
+CONFIG_SECURE_BOOT_INSECURE=1
 CONFIG_SECURE_BOOT_ALLOW_JTAG=1
-CONFIG_SECURE_FLASH_UART_BOOTLOADER_ALLOW_CACHE=1
 
 # Options for enabling eFuse emulation in Flash (adjust
 # CONFIG_EFUSE_VIRTUAL_OFFSET accordingly in order
@@ -399,6 +411,8 @@ CONFIG_EFUSE_VIRTUAL_OFFSET=0x10000
 CONFIG_EFUSE_VIRTUAL_SIZE=0x2000
 
 ```
+
+JTAG stays hidden unless insecure options or flash-encryption development mode is enabled. The UART flash-cache option is part of flash-encryption development mode and is hidden on SoCs without a download-cache disable eFuse.
 
 Observe that the region defined by `CONFIG_EFUSE_VIRTUAL_OFFSET` and `CONFIG_EFUSE_VIRTUAL_SIZE`
 must not overlap with other flash regions.
@@ -423,6 +437,8 @@ the use of Download Mode functions to simple flash read, write and erase operati
 ```
 CONFIG_SECURE_ENABLE_SECURE_ROM_DL_MODE=1
 ```
+
+Secure download mode is available only on SoCs that implement it, which does not include ESP32. When secure boot v2 is enabled, those SoCs select secure download mode unless flash encryption is in development mode. Flash encryption alone does not change download mode.
 
 *Once the device makes its first full boot, these configurations cannot be reverted*
 
@@ -464,9 +480,10 @@ esptool.py -p <PORT> -b 2000000 --after no_reset --chip <ESP_CHIP> write_flash -
 
 ### [Secure Boot Process](#secure-boot-process)
 
-Secure boot uses a signature block appended to the bootloader image in order to verify the
-authenticity. The signature block contains the RSA-3072 signature of that image and the RSA-3072
-public key.
+Secure boot checks a signature block appended to this bootloader with `espsecure sign-data --version 2`.
+The application in the MCUboot slot is signed separately with `imgtool`. With the RSA scheme the block
+contains an RSA-3072 signature and public key. With the ECDSA scheme it contains an ECDSA P-256
+signature and public key. The scheme must match the block and the ROM verifier.
 
 On its **first boot** the Secure Boot is not enabled on the device eFuses yet, neither the key nor
 digests. So the first boot will have the following process:
@@ -489,10 +506,10 @@ will verify the MCUboot bootloader image. The process of an usual boot:
 3. ROM bootloader verifies the bootloader image, interrupt boot if any step fails:
     1. Compare the SHA-256 hash digest of the public key embedded in the bootloader’s signature
        block with the digest saved in the eFuses.
-    2. Generate the application image digest and match it with the image digest in the signature
+    2. Generate the bootloader image digest and match it with the image digest in the signature
        block.
-    3. Use the public key to verify the signature of the bootloader image, using RSA-PSS with the
-       image digest calculated from previous step for comparison.
+    3. Use the public key to verify the signature of the bootloader image, using RSA-PSS or ECDSA
+       with the image digest calculated from the previous step.
 4. ROM bootloader executes the bootloader image.
 5. Bootloader does the usual verification (MCUboot phase).
 6. Proceeds to boot the Primary image.
@@ -551,6 +568,10 @@ CONFIG_EFUSE_VIRTUAL_SIZE=0x2000
 
 ```
 
+UART decryption is ESP32 only. UART cache is shown on ESP32 and on SoCs with a download-cache disable eFuse. JTAG also requires `CONFIG_SECURE_BOOT_INSECURE` when flash encryption is not in development mode. Development mode itself selects UART encryption access.
+
+Release mode selects XTS-AES pseudo rounds at low strength on ESP32-C5, ESP32-C61, and ESP32-H2, and the first boot burns that eFuse. ESP32-P4 selects the same option, but the ESP-IDF 6.0.0 flash-encryption source does not burn it - a newer ESP-IDF revision burns it on first boot when the minimum chip revision is 3.0 or newer. On SoCs that have a cache-disable eFuse, development mode skips write-protection of that eFuse, and so does release mode when JTAG stays enabled. Release mode otherwise burns the write-protect. ESP32-C2 and ESP32-P4 have no such eFuse.
+
 Observe that the region defined by `CONFIG_EFUSE_VIRTUAL_OFFSET` and `CONFIG_EFUSE_VIRTUAL_SIZE`
 must not overlap with other flash regions.
 
@@ -567,8 +588,8 @@ longer can be modified__ and if device generated the key __it will not be recove
 *When on __RELEASE MODE__, __ENSURE__ that the application with an update agent is flashed before
 reset the device.*
 
-*In the same way as Secure Boot feature, you can disable UART Download Mode by adding the following
-configuration:*
+*UART download mode is changed only when secure boot v2 is enabled. You can disable it by adding
+the following configuration:*
 
 ```
 CONFIG_SECURE_DISABLE_ROM_DL_MODE=1
@@ -756,34 +777,25 @@ Host OS from the *first image* is responsible for booting the *second image*, th
 bootloader is aware of the second image regions and can update it, however it does not load
 neither boots it.
 
-Configuration example (`bootloader.conf`):
+In `menuconfig`, set **Number of updatable images** (`CONFIG_ESP_IMAGE_NUMBER`) to 2 and adjust
+the flash layout. The host OS and the update agent must use the same regions. Example values:
 
-```
-CONFIG_ESP_BOOTLOADER_SIZE=0xF000
-CONFIG_ESP_MCUBOOT_WDT_ENABLE=y
-
-# Enables multi image, if it is not defined, its assumed
-# only one updatable image
-CONFIG_ESP_IMAGE_NUMBER=2
-
-# Example of values to be used when multi image is enabled
-# Notice that the OS layer and update agent must be aware
-# of these regions
-CONFIG_ESP_APPLICATION_SIZE=0x50000
-CONFIG_ESP_IMAGE0_PRIMARY_START_ADDRESS=0x10000
-CONFIG_ESP_IMAGE0_SECONDARY_START_ADDRESS=0x60000
-CONFIG_ESP_IMAGE1_PRIMARY_START_ADDRESS=0xB0000
-CONFIG_ESP_IMAGE1_SECONDARY_START_ADDRESS=0x100000
-CONFIG_ESP_SCRATCH_OFFSET=0x150000
-CONFIG_ESP_SCRATCH_SIZE=0x40000
-```
+- Bootloader size (`CONFIG_ESP_BOOTLOADER_SIZE`): `0xF000`
+- Watchdog (`CONFIG_ESP_MCUBOOT_WDT_ENABLE`): enabled
+- Application slot size (`CONFIG_ESP_APPLICATION_SIZE`): `0x50000`
+- Image 0 primary (`CONFIG_ESP_IMAGE0_PRIMARY_START_ADDRESS`): `0x10000`
+- Image 0 secondary (`CONFIG_ESP_IMAGE0_SECONDARY_START_ADDRESS`): `0x60000`
+- Image 1 primary (`CONFIG_ESP_IMAGE1_PRIMARY_START_ADDRESS`): `0xB0000`
+- Image 1 secondary (`CONFIG_ESP_IMAGE1_SECONDARY_START_ADDRESS`): `0x100000`
+- Scratch address (`CONFIG_ESP_SCRATCH_OFFSET`): `0x150000`
+- Scratch size (`CONFIG_ESP_SCRATCH_SIZE`): `0x40000`
 
 ### [Multi boot](#multi-boot)
 
 In the multi boot approach the bootloader is responsible for booting two different images in two
 different CPUs, firstly the *second image* on the APP CPU and then the *first image* on the PRO
 CPU (current CPU), it is also responsible for update both images as well. Thus multi boot will be
-only supported by Espressif multi core chips - currently only ESP32 is implemented.
+only supported by Espressif multi core chips. It is implemented for ESP32 and ESP32-S3.
 
 ---
 ***Note***
@@ -792,32 +804,20 @@ only supported by Espressif multi core chips - currently only ESP32 is implement
 
 ---
 
-Configuration example:
+In `menuconfig`, set **Number of updatable images** (`CONFIG_ESP_IMAGE_NUMBER`) to 2 and enable
+**Boot the second image on the other CPU** (`CONFIG_ESP_MULTI_PROCESSOR_BOOT`). That option is
+available on ESP32 and ESP32-S3. The host OS and the update agent must use the same regions. Example
+values:
 
-```
-CONFIG_ESP_BOOTLOADER_SIZE=0xF000
-CONFIG_ESP_MCUBOOT_WDT_ENABLE=y
-
-# Enables multi image, if it is not defined, its assumed
-# only one updatable image
-CONFIG_ESP_IMAGE_NUMBER=2
-
-# Enables multi image boot on independent processors
-# (main host OS is not responsible for booting the second image)
-# Use only with CONFIG_ESP_IMAGE_NUMBER=2
-CONFIG_ESP_MULTI_PROCESSOR_BOOT=y
-
-# Example of values to be used when multi image is enabled
-# Notice that the OS layer and update agent must be aware
-# of these regions
-CONFIG_ESP_APPLICATION_SIZE=0x50000
-CONFIG_ESP_IMAGE0_PRIMARY_START_ADDRESS=0x10000
-CONFIG_ESP_IMAGE0_SECONDARY_START_ADDRESS=0x60000
-CONFIG_ESP_IMAGE1_PRIMARY_START_ADDRESS=0xB0000
-CONFIG_ESP_IMAGE1_SECONDARY_START_ADDRESS=0x100000
-CONFIG_ESP_SCRATCH_OFFSET=0x150000
-CONFIG_ESP_SCRATCH_SIZE=0x40000
-```
+- Bootloader size (`CONFIG_ESP_BOOTLOADER_SIZE`): `0xF000`
+- Watchdog (`CONFIG_ESP_MCUBOOT_WDT_ENABLE`): enabled
+- Application slot size (`CONFIG_ESP_APPLICATION_SIZE`): `0x50000`
+- Image 0 primary (`CONFIG_ESP_IMAGE0_PRIMARY_START_ADDRESS`): `0x10000`
+- Image 0 secondary (`CONFIG_ESP_IMAGE0_SECONDARY_START_ADDRESS`): `0x60000`
+- Image 1 primary (`CONFIG_ESP_IMAGE1_PRIMARY_START_ADDRESS`): `0xB0000`
+- Image 1 secondary (`CONFIG_ESP_IMAGE1_SECONDARY_START_ADDRESS`): `0x100000`
+- Scratch address (`CONFIG_ESP_SCRATCH_OFFSET`): `0x150000`
+- Scratch size (`CONFIG_ESP_SCRATCH_SIZE`): `0x40000`
 
 ### [Image version dependency](#image-version-dependency)
 
@@ -1081,7 +1081,7 @@ application. `iram_loader_seg` uses `BOOTLOADER_IRAM_LOADER_SEG_START_MP` (0x400
  *  |        v                    |
  *  +--------+--------------+------+ 0x400A1800 / 0x3FFFE800
  *  |        ^                    |
- *  |        |                    |  
+ *  |        |                    |
  *  |        | dram_seg           |  *CLAIMABLE BY OS RAM
  *  |        |                    |  (length 0xC800; DRAM 0x3FFF2000-0x3FFFE800)
  *  |        v                    |
@@ -1158,7 +1158,7 @@ application. `iram_loader_seg` uses `BOOTLOADER_IRAM_LOADER_SEG_START_MP` (0x400
  *  |        v                    |
  *  +------------------------------+ 0x4005AB00 / 0x3FFEAB00
  *  |        ^                    |
- *  |        | FREE               |  above `BOOTLOADER_RAM_END` 
+ *  |        | FREE               |  above `BOOTLOADER_RAM_END`
  *  |        |                    |  *** OS CAN RECLAIM IT AFTER BOOT LATER AS HEAP ***
  *  |        v                    |
  *  +--------+--------------+------+ 0x4006FFFF / 0x3FFFFFFF - SRAM1 END
@@ -1183,7 +1183,7 @@ application. `iram_loader_seg` uses `BOOTLOADER_IRAM_LOADER_SEG_START_MP` (0x400
  *  |        v                    |
  *  +--------+--------------+------+ 0x403AB000 / 0x3FCBB000
  *  |        ^                    |
- *  |        |                    |  
+ *  |        |                    |
  *  |        | dram_seg           |  *CLAIMABLE BY OS RAM
  *  |        |                    |  (length 0xD000; IRAM 0x403AB000-0x403B7FFF,
  *  |        |                    |   DRAM 0x3FCBB000-0x3FCC8000)
@@ -1213,7 +1213,7 @@ application. `iram_loader_seg` uses `BOOTLOADER_IRAM_LOADER_SEG_START_MP` (0x400
  *  |        v                    |
  *  +------------------------------+ 0x403CA000 / 0x3FCDA000
  *  |        ^                    |
- *  |        | FREE               |  above `BOOTLOADER_RAM_END` 
+ *  |        | FREE               |  above `BOOTLOADER_RAM_END`
  *  |        |                    |  *** OS CAN RECLAIM IT AFTER BOOT LATER AS HEAP ***
  *  |        v                    |
  *  +--------+--------------+------+ 0x403DFFFF / 0x3FCEFFFF - SRAM1 END
@@ -1246,7 +1246,7 @@ application. `iram_loader_seg` uses `BOOTLOADER_IRAM_LOADER_SEG_START_MP` (0x400
  *  |        v                    |
  *  +--------+--------------+------+ 0x4039E370 / 0x3FCBE370
  *  |        ^                    |
- *  |        |                    |  
+ *  |        |                    |
  *  |        | dram_seg           |  *CLAIMABLE BY OS RAM
  *  |        |                    |  (length 0xB000; IRAM 0x4039E370-0x403A936F,
  *  |        |                    |   DRAM 0x3FCBE370-0x3FCC936F)
@@ -1276,7 +1276,7 @@ application. `iram_loader_seg` uses `BOOTLOADER_IRAM_LOADER_SEG_START_MP` (0x400
  *  |        v                    |
  *  +------------------------------+ 0x403BAB70 / 0x3FCDAB70
  *  |        ^                    |
- *  |        | FREE               |  above `BOOTLOADER_RAM_END` 
+ *  |        | FREE               |  above `BOOTLOADER_RAM_END`
  *  |        |                    |  *** OS CAN RECLAIM IT AFTER BOOT LATER AS HEAP ***
  *  |        v                    |
  *  +--------+--------------+------+ 0x403BFFFF / 0x3FCDFFFF - SRAM1 END
@@ -1303,7 +1303,7 @@ application. `iram_loader_seg` uses `BOOTLOADER_IRAM_LOADER_SEG_START_MP` (0x400
  *  |        v                    |
  *  +--------+--------------+------+ 0x403BDF10 / 0x3FCBDF10
  *  |        ^                    |
- *  |        |                    |  
+ *  |        |                    |
  *  |        | dram_seg           |  *CLAIMABLE BY OS RAM
  *  |        |                    |  (length 0xB000; IRAM 0x403BDF10-0x403C8F0F,
  *  |        |                    |   DRAM 0x3FCBDF10-0x3FCC8F0F)
@@ -1334,7 +1334,7 @@ application. `iram_loader_seg` uses `BOOTLOADER_IRAM_LOADER_SEG_START_MP` (0x400
  *  |        v                    |
  *  +------------------------------+ 0x403DA710 / 0x3FCDA710
  *  |        ^                    |
- *  |        | FREE               |  above `BOOTLOADER_RAM_END` 
+ *  |        | FREE               |  above `BOOTLOADER_RAM_END`
  *  |        |                    |  *** OS CAN RECLAIM IT AFTER BOOT LATER AS HEAP ***
  *  |        v                    |
  *  +--------+--------------+------+ 0x403DFFFF / 0x3FCDFFFF - SRAM1 END
@@ -1384,7 +1384,7 @@ application. `iram_loader_seg` uses `BOOTLOADER_IRAM_LOADER_SEG_START_MP` (0x400
  *  |        v                    |
  *  +--------+--------------+------+ 0x4085A5A0 / 0x4085A5A0
  *  |        ^                    |
- *  |        | FREE               |  above `BOOTLOADER_RAM_END` 
+ *  |        | FREE               |  above `BOOTLOADER_RAM_END`
  *  |        |                    |  *** OS CAN RECLAIM IT AFTER BOOT LATER AS HEAP ***
  *  |        v                    |
  *  +--------+--------------+------+ 0x4085FFFF / 0x4085FFFF - HP SRAM END
@@ -1434,7 +1434,7 @@ application. `iram_loader_seg` uses `BOOTLOADER_IRAM_LOADER_SEG_START_MP` (0x400
  *  |        v                    |
  *  +--------+--------------+------+ 0x4087A610 / 0x4087A610
  *  |        ^                    |
- *  |        | FREE               |  above `BOOTLOADER_RAM_END` 
+ *  |        | FREE               |  above `BOOTLOADER_RAM_END`
  *  |        |                    |  *** OS CAN RECLAIM IT AFTER BOOT LATER AS HEAP ***
  *  |        v                    |
  *  +--------+--------------+------+ 0x4087FFFF / 0x4087FFFF - HP SRAM END
@@ -1577,7 +1577,7 @@ application. `iram_loader_seg` uses `BOOTLOADER_IRAM_LOADER_SEG_START_MP` (0x400
  *  |        v                    |
  *  +--------+--------------+------+ 0x4084AFD0 / 0x4084AFD0
  *  |        ^                    |
- *  |        | FREE               |  above `BOOTLOADER_RAM_END` 
+ *  |        | FREE               |  above `BOOTLOADER_RAM_END`
  *  |        |                    |  *** OS CAN RECLAIM IT AFTER BOOT LATER AS HEAP ***
  *  |        v                    |
  *  +--------+--------------+------+ 0x4084FFFF / 0x4084FFFF - HP SRAM END
