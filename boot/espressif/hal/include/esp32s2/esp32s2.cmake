@@ -4,10 +4,10 @@
 
 list(APPEND hal_srcs
     ${esp_hal_dir}/components/esp_hw_support/port/${MCUBOOT_TARGET}/rtc_init.c
-    ${esp_hal_dir}/components/hal/cache_hal.c
+    ${esp_hal_dir}/components/esp_hal_cache/cache_hal.c
     ${esp_hal_dir}/components/efuse/src/efuse_controller/keys/with_key_purposes/esp_efuse_api_key.c
     ${esp_hal_dir}/components/esp_rom/patches/esp_rom_crc.c
-    ${esp_hal_dir}/components/esp_rom/patches/esp_rom_regi2c_esp32s2.c
+    ${esp_hal_dir}/components/esp_hal_regi2c/esp32s2/regi2c_impl.c
 
     )
 
