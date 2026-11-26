@@ -8,9 +8,10 @@ list(APPEND include_dirs
 )
 
 list(APPEND hal_srcs
-    ${esp_hal_dir}/components/hal/cache_hal.c
+    ${esp_hal_dir}/components/esp_hal_cache/cache_hal.c
     ${esp_hal_dir}/components/efuse/src/efuse_controller/keys/with_key_purposes/esp_efuse_api_key.c
-    ${esp_hal_dir}/components/esp_rom/patches/esp_rom_regi2c_${MCUBOOT_TARGET}.c
+    ${esp_hal_dir}/components/esp_hal_regi2c/${MCUBOOT_TARGET}/regi2c_impl.c
+    ${esp_hal_dir}/components/esp_rom/patches/esp_rom_ecdsa.c
     ${esp_hal_dir}/components/esp_hw_support/port/${MCUBOOT_TARGET}/pmu_param.c
 )
 
@@ -21,18 +22,18 @@ if (DEFINED CONFIG_ESP_CONSOLE_UART_CUSTOM)
 endif()
 
 list(APPEND LINKER_SCRIPTS
-    -T${esp_hal_dir}/components/esp_rom/${MCUBOOT_TARGET}/ld/${MCUBOOT_TARGET}.rom.eco5.ld
-    -T${esp_hal_dir}/components/esp_rom/${MCUBOOT_TARGET}/ld/${MCUBOOT_TARGET}.rom.eco5.libgcc.ld
-    -T${esp_hal_dir}/components/esp_rom/${MCUBOOT_TARGET}/ld/${MCUBOOT_TARGET}.rom.eco5.libc.ld
-    -T${esp_hal_dir}/components/esp_rom/${MCUBOOT_TARGET}/ld/${MCUBOOT_TARGET}.rom.eco5.newlib.ld
+    -T${esp_hal_dir}/components/esp_rom/${MCUBOOT_TARGET}/ld/${MCUBOOT_TARGET}.rom.ld
+    -T${esp_hal_dir}/components/esp_rom/${MCUBOOT_TARGET}/ld/${MCUBOOT_TARGET}.rom.libgcc.ld
+    -T${esp_hal_dir}/components/esp_rom/${MCUBOOT_TARGET}/ld/${MCUBOOT_TARGET}.rom.libc.ld
+    -T${esp_hal_dir}/components/esp_rom/${MCUBOOT_TARGET}/ld/${MCUBOOT_TARGET}.rom.newlib.ld
     -T${esp_hal_dir}/components/esp_rom/${MCUBOOT_TARGET}/ld/${MCUBOOT_TARGET}.rom.version.ld
 )
 
 set_source_files_properties(
-    ${esp_hal_dir}/components/bootloader_support/src/esp_image_format.c
+    ${esp_hal_dir}/components/esp_image_verify/src/esp_image_format.c
     ${esp_hal_dir}/components/bootloader_support/bootloader_flash/src/bootloader_flash.c
     ${esp_hal_dir}/components/bootloader_support/bootloader_flash/src/bootloader_flash_config_${MCUBOOT_TARGET}.c
-    ${esp_hal_dir}/components/hal/mmu_hal.c
-    ${esp_hal_dir}/components/hal/cache_hal.c
+    ${esp_hal_dir}/components/esp_hal_cache/mmu_hal.c
+    ${esp_hal_dir}/components/esp_hal_cache/cache_hal.c
     PROPERTIES COMPILE_FLAGS
     "-Wno-logical-op")

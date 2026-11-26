@@ -10,7 +10,7 @@ framework, HAL path and toolchain must be set.
 ---
 ***Note***
 
-*Current compatible ESP-IDF version for HAL sources is `v6.0.0`*
+*Current compatible ESP-IDF version for HAL sources is `v6.2.0`*
 
 ---
 
@@ -55,7 +55,7 @@ The following instructions considers a MCUboot Espressif port standalone build.
 
     ```bash
     cd <IDF_PATH>
-    git checkout v5.1.6
+    git checkout release/v6.2
     ```
 
     ```bash
