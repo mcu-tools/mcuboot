@@ -24,6 +24,11 @@ jobs:
           filters: |
             src:
               - 'boot/bootutil/**'
+              - 'scripts/imgtool/**'
+              - 'scripts/imgtool.py'
+              - 'ci/fih*/**'
+              - 'ci/fih-tests_*.sh'
+              - '.github/workflows/fih_tests.yaml'
       - id: decide
         run: |
           if [[ "${{ steps.filter.outputs.src }}" == "true" \

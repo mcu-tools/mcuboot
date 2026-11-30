@@ -230,7 +230,9 @@ bootutil_img_validate(struct boot_loader_state *state,
      */
     int key_id = image_index;
 #endif /* !MCUBOOT_BUILTIN_KEY */
+#ifdef KEY_BUF_SIZE
     uint8_t key_buf[KEY_BUF_SIZE];
+#endif /* KEY_BUF_SIZE */
 #endif /* EXPECTED_SIG_TLV */
     struct image_tlv_iter it;
 #if defined(SIG_BUF_SIZE)
