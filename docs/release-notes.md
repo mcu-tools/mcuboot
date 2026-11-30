@@ -3,6 +3,23 @@
 - Table of Contents
 {:toc}
 
+## Version 2.5.2
+
+The 2.5.2 release of MCUboot consists of two bug fixes.
+
+### Bug fixes
+
+- Fixed a build failure introduced in 2.5.1 in `image_validate.c`
+  when `MCUBOOT_BUILTIN_KEY` is enabled, where the key buffer used
+  the undefined `KEY_BUF_SIZE`.
+- Fixed `boot_scramble_region()` skipping the first write block of
+  a backwards scramble on devices without erase. Swap-move and
+  swap-offset scramble the primary trailer this way when starting an
+  upgrade, so status left by the previous swap could survive. A
+  reset before the first step of the new swap recorded its own
+  status then made the resumed swap skip that step, damaging the
+  revert copy of the old image.
+
 ## Version 2.5.1
 
 The 2.5.1 release of MCUboot consists of bug fixes. Depending upon
