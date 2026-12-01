@@ -1922,6 +1922,113 @@ impl Images {
         fails > 0
     }
 
+    /// Upgrade over the trailer left by an earlier, completed swap, with
+    /// power lost at each flash operation of the new upgrade.  The first
+    /// upgrade is a test swap, which is then confirmed.  Its status stays
+    /// in the primary trailer, and must be cleared before the next swap
+    /// records any progress of its own, or that swap can resume from the
+    /// stale status and skip steps.  The original images are then written
+    /// to the secondary slots again and staged as the next test upgrade,
+    /// which is interrupted at each step.  Both slots must end up
+    /// holding a complete image: the new one in the primary, and the
+    /// revert copy in the secondary.
+    ///
+    /// On devices that need erase, the stale status is erased with the
+    /// trailer's sector.  Without erase it has to be overwritten, which
+    /// once missed the first block of the trailer (issue #3021).
+    pub fn run_upgrade_over_stale_status(&self) -> bool {
+        if !self.is_swap_upgrade() || !Caps::modifies_flash() {
+            return false;
+        }
+
+        if skip_slow_test() {
+            return false;
+        }
+
+        // First upgrade, to leave a completed swap's status behind.
+        let mut base = self.flash.clone();
+        if !c::boot_go(&mut base, &self.areadesc, None, None, false).success() {
+            error!("Failed first upgrade");
+            return true;
+        }
+        if !self.verify_images(&base, 0, 1) || !self.verify_images(&base, 1, 0) {
+            error!("Unexpected images after first upgrade");
+            return true;
+        }
+
+        // Confirm it, then stage the original images as a test upgrade.
+        // They are written to the secondary slots afresh, as an update
+        // would be, since the revert copies there are laid out for a
+        // revert rather than an upgrade with swap-offset.
+        self.mark_permanent_upgrades(&mut base, 0);
+        self.install_primaries_in_secondary(&mut base);
+        self.mark_upgrades(&mut base, 1);
+
+        // Run the second upgrade once, to count its flash operations.
+        let mut flash = base.clone();
+        let mut counter = 0;
+        if !c::boot_go(&mut flash, &self.areadesc, Some(&mut counter), None, false).success() {
+            error!("Failed second upgrade");
+            return true;
+        }
+        let total_flash_ops = -counter;
+        if !self.verify_images(&flash, 0, 0) || !self.verify_images(&flash, 1, 1) {
+            error!("Unexpected images after uninterrupted second upgrade");
+            return true;
+        }
+
+        let mut fails = 0;
+        for i in 1 .. total_flash_ops {
+            info!("Try interruption at {}", i);
+            let mut flash = base.clone();
+            let mut counter = i;
+            if !c::boot_go(&mut flash, &self.areadesc, Some(&mut counter), None,
+                           false).interrupted() {
+                warn!("Not interrupted at step {} of {}", i, total_flash_ops);
+                fails += 1;
+                continue;
+            }
+
+            if !c::boot_go(&mut flash, &self.areadesc, None, None, false).success() {
+                warn!("Failed resumed boot at step {} of {}", i, total_flash_ops);
+                fails += 1;
+                continue;
+            }
+
+            if !self.verify_images(&flash, 0, 0) {
+                warn!("Primary slot FAIL at step {} of {}", i, total_flash_ops);
+                fails += 1;
+            }
+
+            if !self.verify_images(&flash, 1, 1) {
+                warn!("Secondary slot FAIL at step {} of {}", i, total_flash_ops);
+                fails += 1;
+            }
+        }
+
+        if fails > 0 {
+            error!("{} out of {} failed {:.2}%", fails, total_flash_ops,
+                   fails as f32 * 100.0 / total_flash_ops as f32);
+        }
+
+        fails > 0
+    }
+
+    /// Erase the secondary slots and write the original images, the
+    /// contents of `primaries`, to them, laid out for an upgrade.
+    fn install_primaries_in_secondary(&self, flash: &mut SimMultiFlash) {
+        for image in &self.images {
+            let slot = &image.slots[1];
+            let dev = flash.get_mut(&slot.dev_id).unwrap();
+            let mut offset = slot.base_off;
+            if Caps::SwapUsingOffset.present() {
+                offset += boot_sector_size(&*dev);
+            }
+            dev.erase(slot.base_off, slot.len).unwrap();
+            dev.write(offset, image.primaries.find(slot.index)).unwrap();
+        }
+    }
+
     fn trailer_sz(&self, align: usize) -> usize {
         c::boot_trailer_sz(align as u32) as usize
     }
