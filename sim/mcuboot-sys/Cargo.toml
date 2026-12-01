@@ -118,6 +118,12 @@ logical-sectors-128k = ["logical-sectors"]
 # Enable hardware rollback protection
 hw-rollback-protection = []
 
+# Model flash that does not need to be erased before it is written, such
+# as RRAM or MRAM.  Builds MCUboot with MCUBOOT_SUPPORT_DEV_WITHOUT_ERASE
+# alone, so it overwrites instead of erasing, and the simulated flash
+# accepts writes over any value.
+no-erase = []
+
 # Enable the PSA Crypto APIs where supported for cryptography related operations.
 psa-crypto-api = []
 

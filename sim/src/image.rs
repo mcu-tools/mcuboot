@@ -605,6 +605,18 @@ impl ImagesBuilder {
 
     /// Build the Flash and area descriptor for a given device.
     pub fn make_device(device: DeviceName, align: usize, erased_val: u8) -> (SimMultiFlash, Rc<AreaDesc>, &'static [Caps]) {
+        let (mut flash, areadesc, unsupported_caps) = Self::make_device_flash(device, align, erased_val);
+
+        if cfg!(feature = "no-erase") {
+            for dev in flash.values_mut() {
+                dev.set_erase_required(false);
+            }
+        }
+
+        (flash, areadesc, unsupported_caps)
+    }
+
+    fn make_device_flash(device: DeviceName, align: usize, erased_val: u8) -> (SimMultiFlash, Rc<AreaDesc>, &'static [Caps]) {
         match device {
             DeviceName::Stm32f4 => {
                 // STM style flash.  Large sectors, with a large scratch area.
@@ -1922,7 +1934,7 @@ impl Images {
     /// allowing for fails in the status area. This should run to the end
     /// and warn that write fails were detected...
     pub fn run_with_status_fails_complete(&self) -> bool {
-        if !Caps::ValidatePrimarySlot.present() || !Caps::modifies_flash() {
+        if !Caps::ValidatePrimarySlot.present() || !Caps::modifies_flash() || status_fails_untestable() {
             return false;
         }
 
@@ -1976,7 +1988,7 @@ impl Images {
     /// allowing for fails in the status area. This should run to the end
     /// and warn that write fails were detected...
     pub fn run_with_status_fails_with_reset(&self) -> bool {
-        if Caps::OverwriteUpgrade.present() || !Caps::modifies_flash() {
+        if Caps::OverwriteUpgrade.present() || !Caps::modifies_flash() || status_fails_untestable() {
             false
         } else if Caps::ValidatePrimarySlot.present() {
 
@@ -3443,6 +3455,14 @@ fn test_alignments() -> &'static [usize] {
 fn test_alignments() -> &'static [usize] {
     &[128]
 }
+/// The status write failure tests make writes to the status area fail.
+/// On a device without erase, the trailer is cleared by writing over it,
+/// so those writes fail too, and the swap stops with an error before
+/// reaching the status writes that these tests are about.
+fn status_fails_untestable() -> bool {
+    cfg!(feature = "no-erase")
+}
+
 /// For testing, some of the tests are quite slow. These are skipped unless
 /// the environment variable `MCUBOOT_RUN_SLOW_TESTS` is set.
 fn skip_slow_test() -> bool {
