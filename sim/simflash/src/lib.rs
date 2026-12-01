@@ -98,6 +98,10 @@ pub struct SimFlash {
     // Alignment required for writes.
     align: usize,
     verify_writes: bool,
+    // Whether the device must be erased before it can be written, as NOR
+    // flash does.  When false, the device models a memory such as RRAM or
+    // MRAM, where any location can be written over at any time.
+    erase_required: bool,
     erased_val: u8,
 }
 
@@ -117,8 +121,16 @@ impl SimFlash {
             bad_region: Vec::new(),
             align,
             verify_writes: true,
+            erase_required: true,
             erased_val,
         }
+    }
+
+    /// Configure whether the device must be erased before it is written.
+    /// Without this, a write may program any location, whatever it
+    /// holds.  Erase still works, setting the range to the erased value.
+    pub fn set_erase_required(&mut self, required: bool) {
+        self.erase_required = required;
     }
 
     #[allow(dead_code)]
@@ -214,6 +226,12 @@ impl Flash for SimFlash {
             panic!("Write length not multiple of alignment");
         }
 
+        if !self.erase_required {
+            let sub = &mut self.data[offset .. offset + payload.len()];
+            sub.copy_from_slice(payload);
+            return Ok(());
+        }
+
         for (i, x) in &mut self.write_safe[offset .. offset + payload.len()].iter_mut().enumerate() {
             if !(*x) {
                 // A byte programmed by a torn write may be written once
@@ -247,6 +265,12 @@ impl Flash for SimFlash {
         // Verify the alignment (which must be a power of two).
         if offset & (self.align - 1) != 0 {
             panic!("Misaligned write address");
+        }
+
+        if !self.erase_required {
+            let sub = &mut self.data[offset .. offset + payload.len()];
+            sub.copy_from_slice(payload);
+            return Ok(());
         }
 
         for (i, x) in &mut self.write_safe[offset .. offset + payload.len()].iter_mut().enumerate() {
@@ -413,6 +437,25 @@ mod test {
         flash.erase(0, 4096).unwrap();
         flash.write_torn(0, &[0x5A; 15]).unwrap();
         flash.write(0, &[0xA5; 16]).unwrap();
+    }
+
+    #[test]
+    fn test_no_erase_overwrite() {
+        let mut flash = SimFlash::new(vec![4096usize; 4], 16, 0xff);
+        flash.set_erase_required(false);
+        let mut buf = [0; 16];
+
+        // Without an erase requirement, any location may be written
+        // repeatedly, with any value.
+        flash.write(0, &[0x5A; 16]).unwrap();
+        flash.write(0, &[0xA5; 16]).unwrap();
+        flash.read(0, &mut buf).unwrap();
+        assert_eq!(buf, [0xA5; 16]);
+
+        flash.write_torn(0, &[0x11; 15]).unwrap();
+        flash.write(0, &[0x22; 16]).unwrap();
+        flash.read(0, &mut buf).unwrap();
+        assert_eq!(buf, [0x22; 16]);
     }
 
     fn test_device(flash: &mut dyn Flash, erased_val: u8) {

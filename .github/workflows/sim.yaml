@@ -128,6 +128,14 @@ jobs:
         # swap algorithms, which its varying page sizes would otherwise
         # rule out entirely.
         - "logical-sectors-128k,logical-sectors-128k swap-move,logical-sectors-128k swap-offset,logical-sectors-128k overwrite-only,sig-ecdsa logical-sectors-128k"
+        # Flash that needs no erase, such as RRAM or MRAM: MCUboot
+        # overwrites instead of erasing, and the simulated flash
+        # accepts writes over any value.  Swap-scratch and
+        # overwrite-only are left out: they clear the whole scratch
+        # area or slot one write block at a time, which makes the
+        # power-fail sweeps far too long.
+        - "no-erase swap-move,no-erase swap-offset,no-erase swap-move max-align-16 validate-primary-slot"
+        - "no-erase swap-offset enc-rsa sig-rsa validate-primary-slot"
         - "sig-ecdsa-psa,sig-ecdsa-psa sig-p384,sig-ecdsa-psa swap-move bootstrap max-align-16"
         - "sig-ecdsa-psa enc-ec256 max-align-16, sig-ecdsa-psa enc-ec256 swap-offset validate-primary-slot max-align-16"
         # Same set, routed through Mbed TLS 4.1 via the mbedtls-v4
