@@ -349,7 +349,11 @@ boot_scramble_region(const struct flash_area *fa, uint32_t off, uint32_t size, b
         BOOT_LOG_DBG("boot_scramble_region: start offset %" PRIu32 ", "
                      "end offset %" PRIu32, off, end_offset);
 
-        while (off != end_offset) {
+        /* Going forwards, end_offset is exclusive.  Going backwards, it
+         * is the first block in the range, which must be written too, so
+         * that loop only ends at the check after the write below.
+         */
+        while (backwards || off != end_offset) {
             /* Write over the area to scramble data that is there */
             rc = flash_area_write(fa, off, buf, write_block);
             if (rc != 0) {
