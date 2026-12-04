@@ -30,6 +30,7 @@
 
 #include <inttypes.h>
 #include <stdbool.h>
+#include "bootutil/bootutil_macros.h"
 #include "bootutil/fault_injection_hardening.h"
 
 #ifdef __cplusplus
@@ -199,8 +200,8 @@ STRUCT_PACKED image_tlv {
 #define MUST_DECOMPRESS(fap, idx, hdr) \
     (flash_area_get_id(fap) == FLASH_AREA_IMAGE_SECONDARY(idx) && IS_COMPRESSED(hdr))
 
-_Static_assert(sizeof(struct image_header) == IMAGE_HEADER_SIZE,
-               "struct image_header not required size");
+BOOT_STATIC_ASSERT(sizeof(struct image_header) == IMAGE_HEADER_SIZE,
+                   "struct image_header not required size");
 
 struct boot_loader_state;
 struct flash_area;
