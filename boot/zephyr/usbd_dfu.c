@@ -241,7 +241,8 @@ void boot_usb_dfu_wait(k_timeout_t delay)
 
 	BOOT_LOG_INF("USB DFU completed");
 
-#if !defined(CONFIG_SINGLE_APPLICATION_SLOT)
+#if !defined(CONFIG_SINGLE_APPLICATION_SLOT) && \
+    !defined(CONFIG_SINGLE_APPLICATION_SLOT_RAM_LOAD)
 	/* The DFU backend only writes the image into the secondary slot. Unless
 	 * the swap is requested here the download is silently ignored on the
 	 * next boot.
