@@ -1093,7 +1093,8 @@ menuconfig BOOT_USB_DFU
 	select USB_DEVICE_STACK_NEXT
 	select USBD_DFU
 	select USBD_DFU_FLASH
-	select USBD_DFU_FLASH_SLOT1
+	select USBD_DFU_FLASH_SLOT0 if SINGLE_APPLICATION_SLOT || SINGLE_APPLICATION_SLOT_RAM_LOAD
+	select USBD_DFU_FLASH_SLOT1 if !SINGLE_APPLICATION_SLOT && !SINGLE_APPLICATION_SLOT_RAM_LOAD
 	select IMG_MANAGER
 	select IMG_ERASE_PROGRESSIVELY
 	select STREAM_FLASH
@@ -1151,8 +1152,8 @@ config BOOT_USB_DFU_WAIT
 	bool "Wait for a prescribed duration to see if USB DFU is invoked"
 	help
 	  If y, MCUboot waits for a prescribed duration of time to allow
-	  for USB DFU to be invoked. Please note DFU always updates the
-	  slot1 image.
+	  for USB DFU to be invoked. Please note DFU updates the slot1
+	  image, or the slot0 image with a single application slot.
 
 config BOOT_USB_DFU_WAIT_DELAY_MS
 	int "USB DFU wait duration"
