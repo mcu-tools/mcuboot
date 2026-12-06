@@ -49,21 +49,15 @@ int flash_area_id_to_multi_image_slot(int image_index, int area_id)
     return 255;
 }
 
-int flash_area_sector_from_off(off_t off, struct flash_sector *sector)
+int flash_area_get_sector(const struct flash_area *fa, off_t off,
+                          struct flash_sector *sector)
 {
-    const struct flash_area *fa;
     const struct hal_flash *hf;
     uint32_t start;
     uint32_t size;
-    int rc;
+    int rc = -1;
     int i;
 
-    rc = flash_area_open(FLASH_AREA_IMAGE_0, &fa);
-    if (rc != 0) {
-        return -1;
-    }
-
-    rc = -1;
     hf = hal_bsp_flash_dev(fa->fa_device_id);
     for (i = 0; i < hf->hf_sector_cnt; i++) {
         hf->hf_itf->hff_sector_info(hf, i, &start, &size);
@@ -77,6 +71,21 @@ int flash_area_sector_from_off(off_t off, struct flash_sector *sector)
             break;
         }
     }
+
+    return rc;
+}
+
+int flash_area_sector_from_off(off_t off, struct flash_sector *sector)
+{
+    const struct flash_area *fa;
+    int rc;
+
+    rc = flash_area_open(FLASH_AREA_IMAGE_0, &fa);
+    if (rc != 0) {
+        return -1;
+    }
+
+    rc = flash_area_get_sector(fa, off, sector);
 
     flash_area_close(fa);
     return rc;
