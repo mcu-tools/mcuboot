@@ -190,6 +190,7 @@ static bool bs_rearm_seen;
 static char bs_obuf[BOOT_SERIAL_OUT_MAX];
 
 static void boot_serial_output(void);
+static void bs_rc_rsp(int rc_code);
 
 #ifdef MCUBOOT_SERIAL_IMG_GRP_HASH
 #ifdef MCUBOOT_SWAP_USING_OFFSET
@@ -312,13 +313,18 @@ bs_list(struct boot_loader_state *state, char *buf, int len)
     uint32_t slot;
     const struct flash_area *fap;
     uint8_t image_index;
+    bool ok;
 #ifdef MCUBOOT_SERIAL_IMG_GRP_HASH
     uint8_t hash[IMAGE_HASH_SIZE];
 #endif
 
-    zcbor_map_start_encode(cbor_state, 1);
-    zcbor_tstr_put_lit_cast(cbor_state, "images");
-    zcbor_list_start_encode(cbor_state, 5);
+    ok = zcbor_map_start_encode(cbor_state, 1) &&
+         zcbor_tstr_put_lit_cast(cbor_state, "images") &&
+         zcbor_list_start_encode(cbor_state, 5);
+
+    if (!ok) {
+        goto finish;
+    }
 
     IMAGES_ITER(BOOT_CURR_IMG(state)) {
 #if defined(MCUBOOT_SERIAL_IMG_GRP_IMAGE_STATE) || defined(MCUBOOT_SWAP_USING_OFFSET)
@@ -485,12 +491,16 @@ bs_list(struct boot_loader_state *state, char *buf, int len)
 #endif
 #endif
 
-            zcbor_map_start_encode(cbor_state, 20);
+            ok = zcbor_map_start_encode(cbor_state, 20);
 
 #if (BOOT_IMAGE_NUMBER > 1)
-            zcbor_tstr_put_lit_cast(cbor_state, "image");
-            zcbor_uint32_put(cbor_state, image_index);
+            ok = ok && zcbor_tstr_put_lit_cast(cbor_state, "image") &&
+                 zcbor_uint32_put(cbor_state, image_index);
 #endif
+
+            if (!ok) {
+                goto finish;
+            }
 
 #ifdef MCUBOOT_SERIAL_IMG_GRP_IMAGE_STATE
 #if (defined(MCUBOOT_DIRECT_XIP) && !defined(MCUBOOT_DIRECT_XIP_REVERT)) || \
@@ -550,47 +560,83 @@ bs_list(struct boot_loader_state *state, char *buf, int len)
 #endif
 
             if (!(hdr.ih_flags & IMAGE_F_NON_BOOTABLE)) {
-                zcbor_tstr_put_lit_cast(cbor_state, "bootable");
-                zcbor_bool_put(cbor_state, true);
+                ok = zcbor_tstr_put_lit_cast(cbor_state, "bootable") &&
+                     zcbor_bool_put(cbor_state, true);
+
+                if (!ok) {
+                    goto finish;
+                }
             }
 
             if (confirmed) {
-                zcbor_tstr_put_lit_cast(cbor_state, "confirmed");
-                zcbor_bool_put(cbor_state, true);
+                ok = zcbor_tstr_put_lit_cast(cbor_state, "confirmed") &&
+                     zcbor_bool_put(cbor_state, true);
+
+                if (!ok) {
+                    goto finish;
+                }
             }
 
             if (pending) {
-                zcbor_tstr_put_lit_cast(cbor_state, "pending");
-                zcbor_bool_put(cbor_state, true);
+                ok = zcbor_tstr_put_lit_cast(cbor_state, "pending") &&
+                     zcbor_bool_put(cbor_state, true);
+
+                if (!ok) {
+                    goto finish;
+                }
             }
 
             if (permanent) {
-                zcbor_tstr_put_lit_cast(cbor_state, "permanent");
-                zcbor_bool_put(cbor_state, true);
+                ok = zcbor_tstr_put_lit_cast(cbor_state, "permanent") &&
+                     zcbor_bool_put(cbor_state, true);
+
+                if (!ok) {
+                    goto finish;
+                }
             }
 #endif
 
-            zcbor_tstr_put_lit_cast(cbor_state, "slot");
-            zcbor_uint32_put(cbor_state, slot);
+            ok = zcbor_tstr_put_lit_cast(cbor_state, "slot") &&
+                 zcbor_uint32_put(cbor_state, slot);
+
+            if (!ok) {
+                goto finish;
+            }
 
 #ifdef MCUBOOT_SERIAL_IMG_GRP_HASH
             if (rc == 0) {
-                zcbor_tstr_put_lit_cast(cbor_state, "hash");
-                zcbor_bstr_encode_ptr(cbor_state, hash, sizeof(hash));
+                ok = zcbor_tstr_put_lit_cast(cbor_state, "hash") &&
+                     zcbor_bstr_encode_ptr(cbor_state, hash, sizeof(hash));
+
+                if (!ok) {
+                    goto finish;
+                }
             }
 #endif
 
-            zcbor_tstr_put_lit_cast(cbor_state, "version");
-
             bs_list_img_ver((char *)tmpbuf, sizeof(tmpbuf), &hdr.ih_ver);
 
-            zcbor_tstr_encode_ptr(cbor_state, (char *)tmpbuf, strlen((char *)tmpbuf));
-            zcbor_map_end_encode(cbor_state, 20);
+            ok = zcbor_tstr_put_lit_cast(cbor_state, "version") &&
+                 zcbor_tstr_encode_ptr(cbor_state, (char *)tmpbuf,
+                                       strlen((char *)tmpbuf)) &&
+                 zcbor_map_end_encode(cbor_state, 20);
+
+            if (!ok) {
+                goto finish;
+            }
         }
     }
-    zcbor_list_end_encode(cbor_state, 5);
-    zcbor_map_end_encode(cbor_state, 1);
-    boot_serial_output();
+
+    ok = zcbor_list_end_encode(cbor_state, 5) &&
+         zcbor_map_end_encode(cbor_state, 1);
+
+finish:
+    if (ok) {
+        boot_serial_output();
+    } else {
+        reset_cbor_state();
+        bs_rc_rsp(MGMT_ERR_ENOMEM);
+    }
 }
 
 #if defined(MCUBOOT_SERIAL_IMG_GRP_IMAGE_STATE) && (!defined(MCUBOOT_DIRECT_XIP) || \
