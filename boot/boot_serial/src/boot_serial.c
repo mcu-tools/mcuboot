@@ -114,7 +114,11 @@ BOOT_LOG_MODULE_DECLARE(mcuboot);
 #define BOOT_SERIAL_IMAGE_STATE_SIZE_MAX 0
 #endif
 #ifdef MCUBOOT_SERIAL_IMG_GRP_HASH
-#define BOOT_SERIAL_HASH_SIZE_MAX (IMAGE_HASH_SIZE + 4)
+/*
+ * The image list carries a hash for each slot, each with its "hash" key
+ * (5 bytes) and byte string head (2 bytes).
+ */
+#define BOOT_SERIAL_HASH_SIZE_MAX ((IMAGE_HASH_SIZE + 7) * BOOT_NUM_SLOTS)
 #else
 #define BOOT_SERIAL_HASH_SIZE_MAX 0
 #endif
