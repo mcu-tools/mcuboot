@@ -652,6 +652,7 @@ config BOOT_UPGRADE_ONLY
 
 config BOOT_SWAP_USING_OFFSET
 	bool "Swap using offset mode without scratch partition"
+	select MCUBOOT_BOOTUTIL_LIB_FOR_SWAP_USING_OFFSET
 	help
 	  If y, the swap upgrade is done by each sector X+1 in the secondary slot moved index X in
 	  the primary slot, then the sector at X+1 in the primary is moved to index X in the
