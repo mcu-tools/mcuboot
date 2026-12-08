@@ -14,6 +14,10 @@
 #include "usbd_dfu.h"
 #include "watchdog.h"
 
+#if defined(CONFIG_USBD_DFU_FLASH_SLOT0) && defined(CONFIG_USBD_DFU_FLASH_SLOT1)
+#error "DFU support for slot 0 and slot 1 combined uploads is not currently supported"
+#endif
+
 BOOT_LOG_MODULE_DECLARE(mcuboot);
 
 #define BOOT_USB_DFU_FEED_MS 100
@@ -243,12 +247,8 @@ void boot_usb_dfu_wait(k_timeout_t delay)
 
 #if !defined(CONFIG_SINGLE_APPLICATION_SLOT) && \
     !defined(CONFIG_SINGLE_APPLICATION_SLOT_RAM_LOAD)
-	/* The DFU backend only writes the image into the secondary slot. Unless
-	 * the swap is requested here the download is silently ignored on the
-	 * next boot.
-	 */
 	if (boot_set_pending(IS_ENABLED(CONFIG_BOOT_USB_DFU_PERMANENT_DOWNLOAD))) {
-		BOOT_LOG_ERR("Failed to request upgrade to the downloaded image");
+		BOOT_LOG_ERR("Failed to change status of downloaded image.");
 	}
 #endif
 }

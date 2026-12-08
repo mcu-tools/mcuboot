@@ -652,6 +652,7 @@ config BOOT_UPGRADE_ONLY
 
 config BOOT_SWAP_USING_OFFSET
 	bool "Swap using offset mode without scratch partition"
+	select MCUBOOT_BOOTUTIL_LIB_FOR_SWAP_USING_OFFSET
 	help
 	  If y, the swap upgrade is done by each sector X+1 in the secondary slot moved index X in
 	  the primary slot, then the sector at X+1 in the primary is moved to index X in the
@@ -1097,6 +1098,8 @@ menuconfig BOOT_USB_DFU
 	imply USBD_DFU_FLASH_SLOT1 if !SINGLE_APPLICATION_SLOT && !SINGLE_APPLICATION_SLOT_RAM_LOAD
 	select IMG_MANAGER
 	select IMG_ERASE_PROGRESSIVELY
+	select IMG_ALLOW_SWAP_USING_OFFSET_PRIMARY_UPLOAD if BOOT_SWAP_USING_OFFSET && \
+		USBD_DFU_FLASH_SLOT0
 	select STREAM_FLASH
 	select MULTITHREADING
 	help
@@ -1133,9 +1136,10 @@ config BOOT_USB_DFU_MAX_POWER
 	  (default: 100 mA).
 
 config BOOT_USB_DFU_PERMANENT_DOWNLOAD
-	bool "Mark a downloaded image as permanent"
+	bool "Mark a downloaded image as permanent" if USBD_DFU_FLASH_SLOT1
 	depends on BOOT_DIRECT_XIP_REVERT || BOOT_RAM_LOAD_REVERT || BOOT_SWAP_USING_OFFSET || \
 		BOOT_SWAP_USING_SCRATCH || BOOT_UPGRADE_ONLY || BOOT_SWAP_USING_MOVE
+	default y if USBD_DFU_FLASH_SLOT0
 	help
 	  Confirm the downloaded image instead of marking it for test, so that
 	  it is not reverted when the application does not confirm itself after
@@ -1624,5 +1628,11 @@ config LOG_PROCESS_THREAD
 # use MCUboot's own log configuration
 config MCUBOOT_BOOTUTIL_LIB_OWN_LOG
 	bool
+
+# Kconfig is used in Zephyr's DFU library, this must be set to the logical sector size when DFU
+# is enabled to allow writing updates correctly, which is when the MCUboot image manager is
+# enabled
+config IMG_CUSTOM_SECTOR_SIZE
+	default MCUBOOT_LOGICAL_SECTOR_SIZE if MCUBOOT_IMG_MANAGER
 
 source "Kconfig.zephyr"
