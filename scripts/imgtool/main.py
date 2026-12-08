@@ -294,6 +294,8 @@ def verify(key, imgfile):
         print("Invalid image magic; is this an MCUboot image?")
     elif ret == image.VerifyResult.INVALID_TLV_INFO_MAGIC:
         print("Invalid TLV info magic; is this an MCUboot image?")
+    elif ret == image.VerifyResult.INVALID_TLV_SIZE:
+        print("Invalid TLV size; image is truncated or malformed")
     elif ret == image.VerifyResult.INVALID_HASH:
         print("Image has an invalid hash")
     elif ret == image.VerifyResult.INVALID_SIGNATURE:
