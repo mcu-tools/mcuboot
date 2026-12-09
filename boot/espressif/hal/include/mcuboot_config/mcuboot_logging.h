@@ -35,6 +35,8 @@ extern int ets_printf(const char *fmt, ...);
 #define TARGET "[esp32p4]"
 #elif CONFIG_IDF_TARGET_ESP32H4
 #define TARGET "[esp32h4]"
+#elif CONFIG_IDF_TARGET_ESP32S31
+#define TARGET "[esp32s31]"
 #elif CONFIG_IDF_TARGET_ESP32C2
 #define TARGET "[esp32c2]"
 #elif CONFIG_IDF_TARGET_ESP32H2
