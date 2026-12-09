@@ -5,7 +5,8 @@
  */
 
 #include <strings.h>
-#include "bootloader_flash_priv.h"
+#include "sdkconfig.h"
+#include "esp_private/bootloader_flash_internal.h"
 #include "bootloader_random.h"
 #include "esp_image_format.h"
 #include "esp_flash_encrypt.h"
@@ -52,36 +53,6 @@ static size_t get_flash_encrypt_cnt_value(void);
  * are not dropped as a dead store the way a plain memset()/bzero() on a
  * soon-discarded buffer can be. */
 void bootutil_wipe_memory(void *p, size_t n);
-
-/**
- * This former inlined function must not be defined in the header file anymore.
- * As it depends on efuse component, any use of it outside of `bootloader_support`,
- * would require the caller component to include `efuse` as part of its `REQUIRES` or
- * `PRIV_REQUIRES` entries.
- * Attribute IRAM_ATTR must be specified for the app build.
- */
-bool IRAM_ATTR esp_flash_encryption_enabled(void)
-{
-#ifndef CONFIG_EFUSE_VIRTUAL_KEEP_IN_FLASH
-    return efuse_hal_flash_encryption_enabled();
-#else
-    uint32_t flash_crypt_cnt = 0;
-#if CONFIG_IDF_TARGET_ESP32
-    esp_efuse_read_field_blob(ESP_EFUSE_FLASH_CRYPT_CNT, &flash_crypt_cnt, ESP_EFUSE_FLASH_CRYPT_CNT[0]->bit_count);
-#else
-    esp_efuse_read_field_blob(ESP_EFUSE_SPI_BOOT_CRYPT_CNT, &flash_crypt_cnt, ESP_EFUSE_SPI_BOOT_CRYPT_CNT[0]->bit_count);
-#endif
-    /* __builtin_parity is in flash, so we calculate parity inline */
-    bool enabled = false;
-    while (flash_crypt_cnt) {
-        if (flash_crypt_cnt & 1) {
-            enabled = !enabled;
-        }
-        flash_crypt_cnt >>= 1;
-    }
-    return enabled;
-#endif // CONFIG_EFUSE_VIRTUAL_KEEP_IN_FLASH
-}
 
 static size_t get_flash_encrypt_cnt_value(void)
 {
@@ -256,7 +227,7 @@ static esp_err_t check_and_generate_encryption_keys(void)
 
 esp_err_t esp_flash_encrypt_init(void)
 {
-    if (esp_flash_encryption_enabled() || esp_flash_encrypt_initialized_once()) {
+    if (esp_efuse_is_flash_encryption_enabled() || esp_flash_encrypt_initialized_once()) {
         return ESP_OK;
     }
 
@@ -351,7 +322,7 @@ esp_err_t esp_flash_encrypt_contents(void)
 esp_err_t esp_flash_encrypt_enable(void)
 {
     esp_err_t err = ESP_OK;
-    if (!esp_flash_encryption_enabled()) {
+    if (!esp_efuse_is_flash_encryption_enabled()) {
 
         if (esp_flash_encrypt_is_write_protected(true)) {
             return ESP_FAIL;
