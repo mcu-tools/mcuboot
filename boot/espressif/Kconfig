@@ -199,7 +199,7 @@ config ESP_SERIAL_BOOT_GPIO_DETECT
 	int "GPIO that selects serial recovery"
 	default 5 if MCUBOOT_TARGET = "esp32" || MCUBOOT_TARGET = "esp32s2" || MCUBOOT_TARGET = "esp32s3" || MCUBOOT_TARGET = "esp32c3"
 	default 18 if MCUBOOT_TARGET = "esp32c2"
-	default 3 if MCUBOOT_TARGET = "esp32c5" || MCUBOOT_TARGET = "esp32c6" || MCUBOOT_TARGET = "esp32c61" || MCUBOOT_TARGET = "esp32p4"
+	default 3 if MCUBOOT_TARGET = "esp32c5" || MCUBOOT_TARGET = "esp32c6" || MCUBOOT_TARGET = "esp32c61" || MCUBOOT_TARGET = "esp32p4" || MCUBOOT_TARGET = "esp32s31"
 	default 12 if MCUBOOT_TARGET = "esp32h2"
 	default 0
 	help
@@ -242,12 +242,14 @@ config ESP_SERIAL_BOOT_GPIO_RX
 	default 4 if MCUBOOT_TARGET = "esp32c5" || MCUBOOT_TARGET = "esp32c61"
 	default 10 if MCUBOOT_TARGET = "esp32c6" || MCUBOOT_TARGET = "esp32h2"
 	default 5 if MCUBOOT_TARGET = "esp32p4"
+	default 59 if MCUBOOT_TARGET = "esp32s31"
 	default 0
 	help
 	  GPIO for the serial recovery RX signal.
 	  ESP32 uses 25 because GPIO8 is a flash SPI pin. ESP32-C5 and
 	  ESP32-C61 use 4 because GPIO10 is the console UART RX on
-	  ESP32-C61.
+	  ESP32-C61. ESP32-S31 uses 59, the UART0 IOMUX RX pin. UART1 has
+	  no IOMUX pins. USB Serial/JTAG is ROM port 5.
 
 config ESP_SERIAL_BOOT_GPIO_TX
 	int "Serial recovery TX GPIO"
@@ -259,13 +261,15 @@ config ESP_SERIAL_BOOT_GPIO_TX
 	default 5 if MCUBOOT_TARGET = "esp32c5" || MCUBOOT_TARGET = "esp32c61"
 	default 11 if MCUBOOT_TARGET = "esp32c6" || MCUBOOT_TARGET = "esp32h2"
 	default 6 if MCUBOOT_TARGET = "esp32p4"
+	default 58 if MCUBOOT_TARGET = "esp32s31"
 	default 0
 	help
 	  GPIO for the serial recovery TX signal.
 	  ESP32 uses 26 because GPIO9 is a flash SPI pin. ESP32-C5 and
 	  ESP32-C61 use 5 because GPIO11 is the console UART TX. The
 	  bootloader muxes these pins on every boot when serial recovery
-	  is enabled.
+	  is enabled. ESP32-S31 uses 58, the UART0 IOMUX TX pin. UART1 has
+	  no IOMUX pins. USB Serial/JTAG is ROM port 5.
 
 config ESP_SERIAL_BOOT_BAUDRATE
 	int "Serial recovery baud rate"
