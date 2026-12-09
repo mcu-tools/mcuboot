@@ -1975,6 +1975,10 @@ boot_serial_read_console(const struct boot_uart_funcs *f,int timeout_in_ms)
         MCUBOOT_WATCHDOG_FEED();
         rc = f->read(in_buf + off, sizeof(in_buf) - off, &full_line);
         if (rc <= 0 && !full_line) {
+#ifdef CONFIG_BOARD_NATIVE_SIM
+            /* Let receive threads run and simulated time advance. */
+            k_sleep(K_TICKS(1));
+#endif
 #ifndef MCUBOOT_SERIAL_WAIT_FOR_DFU
             allow_idle = true;
 #endif
