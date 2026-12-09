@@ -7,8 +7,14 @@ list(APPEND include_dirs
     ${esp_hal_dir}/components/soc/${MCUBOOT_TARGET}/register/hw_ver3
 )
 
+# Rev 3.0 and later use the v3.0 table. The common list compiles the pre-v3 table.
+list(REMOVE_ITEM hal_srcs
+    ${esp_hal_dir}/components/efuse/${MCUBOOT_TARGET}/esp_efuse_table.c
+)
+
 list(APPEND hal_srcs
     ${esp_hal_dir}/components/esp_hal_cache/cache_hal.c
+    ${esp_hal_dir}/components/efuse/${MCUBOOT_TARGET}/esp_efuse_table_v3.0.c
     ${esp_hal_dir}/components/efuse/src/efuse_controller/keys/with_key_purposes/esp_efuse_api_key.c
     ${esp_hal_dir}/components/esp_hal_regi2c/${MCUBOOT_TARGET}/regi2c_impl.c
     ${esp_hal_dir}/components/esp_rom/patches/esp_rom_ecdsa.c
