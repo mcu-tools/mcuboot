@@ -1229,11 +1229,13 @@ config MCUBOOT_DOWNGRADE_PREVENTION
 	bool "SW based downgrade prevention"
 	depends on !BOOT_DIRECT_XIP
 	help
-	  Prevent downgrades by enforcing incrementing version numbers.
-	  When this option is set, any upgrade must have greater major version
-	  or greater minor version with equal major version. This mechanism
-	  only protects against some attacks against version downgrades (for
-	  example, a JTAG could be used to write an older version).
+	  Prevent downgrades by rejecting an upgrade whose version is lower
+	  than the version of the image in the primary slot. The major, minor
+	  and revision numbers are compared in that order (and the build
+	  number, if BOOT_VERSION_CMP_USE_BUILD_NUMBER is set); an upgrade with
+	  the same version is accepted. This mechanism only protects against
+	  some attacks against version downgrades (for example, a JTAG could be
+	  used to write an older version).
 
 config MCUBOOT_HW_DOWNGRADE_PREVENTION
 	bool "HW based downgrade prevention"

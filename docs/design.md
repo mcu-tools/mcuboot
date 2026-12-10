@@ -1423,18 +1423,33 @@ see: [imgtool](imgtool.md).
 
 ## [Downgrade prevention](#downgrade-prevention)
 
-Downgrade prevention is a feature which enforces that the new image must have a
-higher version/security counter number than the image it is replacing, thus
-preventing the malicious downgrading of the device to an older and possibly
-vulnerable version of its firmware.
+Downgrade prevention is a feature which enforces that the new image must not
+have a lower version/security counter number than the image it is replacing,
+thus preventing the malicious downgrading of the device to an older and
+possibly vulnerable version of its firmware. An image with the same
+version/security counter number is accepted.
 
 ### [Software-based downgrade prevention](#sw-downgrade-prevention)
 
-During the software based downgrade prevention the image version numbers are
-compared. This feature is enabled with the `MCUBOOT_DOWNGRADE_PREVENTION`
-option. In this case downgrade prevention is only available when the
-overwrite-based image update strategy is used (i.e. `MCUBOOT_OVERWRITE_ONLY`
-is set).
+During the software based downgrade prevention the version of the new image is
+compared with the version of the image in the primary slot, and the upgrade is
+rejected if the new version is lower. The major, minor and revision numbers are
+compared in that order; the build number is also compared when
+`MCUBOOT_VERSION_CMP_USE_BUILD_NUMBER` is set. This feature is enabled with the
+`MCUBOOT_DOWNGRADE_PREVENTION` option. It is available with the
+overwrite-based image update strategy (`MCUBOOT_OVERWRITE_ONLY`) and with the
+swap-based strategies (`MCUBOOT_SWAP_USING_SCRATCH`, `MCUBOOT_SWAP_USING_MOVE`
+and `MCUBOOT_SWAP_USING_OFFSET`). With the swap-based strategies it is applied
+to test and permanent upgrades, not to reverts.
+
+With the swap-based strategies, setting
+`MCUBOOT_DOWNGRADE_PREVENTION_SECURITY_COUNTER` makes the check compare the
+security counters of the two images instead of their versions: the upgrade is
+rejected if the new image has no security counter or a lower one than the image
+in the primary slot. If the image in the primary slot has no security counter,
+the upgrade is allowed.
+
+When an upgrade is rejected, the image in the secondary slot is erased.
 
 ### [Hardware-based downgrade prevention](#hw-downgrade-prevention)
 
