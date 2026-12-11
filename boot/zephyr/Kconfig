@@ -652,6 +652,7 @@ config BOOT_UPGRADE_ONLY
 
 config BOOT_SWAP_USING_OFFSET
 	bool "Swap using offset mode without scratch partition"
+	select MCUBOOT_BOOTUTIL_LIB_FOR_SWAP_USING_OFFSET
 	help
 	  If y, the swap upgrade is done by each sector X+1 in the secondary slot moved index X in
 	  the primary slot, then the sector at X+1 in the primary is moved to index X in the
@@ -1094,7 +1095,7 @@ menuconfig BOOT_USB_DFU
 	select USBD_DFU
 	select USBD_DFU_FLASH
 	select USBD_DFU_FLASH_SLOT0 if SINGLE_APPLICATION_SLOT || SINGLE_APPLICATION_SLOT_RAM_LOAD
-	select USBD_DFU_FLASH_SLOT1 if !SINGLE_APPLICATION_SLOT && !SINGLE_APPLICATION_SLOT_RAM_LOAD
+	imply USBD_DFU_FLASH_SLOT1 if !SINGLE_APPLICATION_SLOT && !SINGLE_APPLICATION_SLOT_RAM_LOAD
 	select IMG_MANAGER
 	select IMG_ERASE_PROGRESSIVELY
 	select STREAM_FLASH
@@ -1134,6 +1135,8 @@ config BOOT_USB_DFU_MAX_POWER
 
 config BOOT_USB_DFU_PERMANENT_DOWNLOAD
 	bool "Mark a downloaded image as permanent"
+	depends on BOOT_DIRECT_XIP_REVERT || BOOT_RAM_LOAD_REVERT || BOOT_SWAP_USING_OFFSET || \
+		BOOT_SWAP_USING_SCRATCH || BOOT_UPGRADE_ONLY || BOOT_SWAP_USING_MOVE
 	help
 	  Confirm the downloaded image instead of marking it for test, so that
 	  it is not reverted when the application does not confirm itself after
