@@ -1772,17 +1772,18 @@ boot_prepare_image_for_update(struct boot_loader_state *state,
                 if (boot_check_header_erased(state, BOOT_SLOT_PRIMARY) ||
                     FIH_NOT_EQ(fih_rc, FIH_SUCCESS)) {
 
-                    rc = (boot_img_hdr(state, BOOT_SLOT_SECONDARY)->ih_magic == IMAGE_MAGIC) ? 1: 0;
-                    FIH_CALL(boot_validate_slot, fih_rc,
-                             state, BOOT_SLOT_SECONDARY, bs, 0);
+                    if (boot_img_hdr(state, BOOT_SLOT_SECONDARY)->ih_magic == IMAGE_MAGIC) {
+                        FIH_CALL(boot_validate_slot, fih_rc,
+                                 state, BOOT_SLOT_SECONDARY, bs, 0);
 
-                    if (rc == 1 && FIH_EQ(fih_rc, FIH_SUCCESS)) {
-                        /* Set swap type to REVERT to overwrite the primary
-                         * slot with the image contained in secondary slot
-                         * and to trigger the explicit setting of the
-                         * image_ok flag.
-                         */
-                        BOOT_SWAP_TYPE(state) = BOOT_SWAP_TYPE_REVERT;
+                        if (FIH_EQ(fih_rc, FIH_SUCCESS)) {
+                            /* Set swap type to REVERT to overwrite the primary
+                             * slot with the image contained in secondary slot
+                             * and to trigger the explicit setting of the
+                             * image_ok flag.
+                             */
+                            BOOT_SWAP_TYPE(state) = BOOT_SWAP_TYPE_REVERT;
+                        }
                     }
                 }
             }
