@@ -24,6 +24,7 @@ jobs:
           filters: |
             src:
               - 'boot/bootutil/**'
+              - 'boot/fault_injection_hardening/**'
               - 'scripts/imgtool/**'
               - 'scripts/imgtool.py'
               - 'ci/fih*/**'
