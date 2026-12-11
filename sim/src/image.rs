@@ -130,6 +130,9 @@ pub enum ImageManipulation {
     /// false to overlap by 1 byte
     OverlapImages(bool),
     CorruptHigherVersionImage,
+    /// Leave out the protected image counter, and put an IMAGE_TLV_SEC_CNT
+    /// entry with this value in the unprotected TLV area instead.
+    UnprotectedSecCnt(u32),
 }
 
 
@@ -2478,6 +2481,48 @@ impl Images {
         false
     }
 
+    /// Stage an upgrade that must fail validation, as a test or a permanent
+    /// upgrade, and check that the primary slot and the stored image
+    /// counters are left unchanged.
+    pub fn run_rejected_upgrade(&self, permanent: bool) -> bool {
+        if !Caps::modifies_flash() {
+            return false;
+        }
+
+        let mut flash = self.flash.clone();
+        let mut fails = 0;
+
+        c::reset_security_counters();
+
+        self.mark_upgrades(&mut flash, 1);
+        if permanent {
+            self.mark_permanent_upgrades(&mut flash, 1);
+        }
+
+        if !c::boot_go(&mut flash, &self.areadesc, None, None, false).success() {
+            warn!("Failed first boot");
+            fails += 1;
+        }
+
+        if !self.verify_images(&flash, 0, 0) {
+            warn!("Primary slot changed by a rejected upgrade");
+            fails += 1;
+        }
+
+        for image_index in 0..self.images.len() {
+            if c::get_security_counter(image_index as u32) != 0 {
+                warn!("Image counter changed by a rejected upgrade");
+                fails += 1;
+            }
+        }
+
+        if fails > 0 {
+            error!("Expected the upgrade to be rejected");
+        }
+
+        fails > 0
+    }
+
     pub fn run_ram_load_boot_with_result(&self, expected_result: bool) -> bool {
         if !Caps::RamLoad.present() {
             return false;
@@ -3069,7 +3114,11 @@ fn install_image_with_key(
         tlv.set_ignore_ram_load_flag();
     }
 
-    tlv.set_security_counter(security_counter);
+    if let ImageManipulation::UnprotectedSecCnt(cnt) = img_manipulation {
+        tlv.set_unprotected_sec_cnt(cnt);
+    } else {
+        tlv.set_security_counter(security_counter);
+    }
 
 
     // Add the dependencies early to the tlv.

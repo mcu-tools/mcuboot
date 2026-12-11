@@ -169,11 +169,18 @@ case of changes to the format of the image header.
 
 ## [TLV allow list](#tlv-allow)
 
-While reading unprotected TLVs from an image, MCUboot will try to match TLVs
-against list it has compiled in support for; each new defined TLV has to be added
-to that list, which is named `allowed_unprot_tlvs` and defined in
-image_validate.c. The usage of the list is optional and can be controlled
-during compilation with `MCUBOOT_USE_TLV_ALLOW_LIST` config identifier.
+While validating an image, MCUboot checks every TLV in the unprotected TLV
+area against a list of the TLVs that may appear there: the image hash, the
+signature, the public key or its hash, and the encryption key TLVs. The list is
+named `allowed_unprot_tlvs` and is defined in image_validate.c. An image with
+any other TLV in the unprotected area is rejected, so all other TLVs (for
+example `IMAGE_TLV_SEC_CNT`, `IMAGE_TLV_BOOT_RECORD`, `IMAGE_TLV_DEPENDENCY`
+and the UUID TLVs) must be in the protected TLV area, where the signature
+covers them. A newly defined TLV that is meant to be unprotected has to be added
+to the list.
+
+The check is always enabled. The `MCUBOOT_USE_TLV_ALLOW_LIST` config
+identifier, which made it optional, is no longer used.
 
 ## [Flash map](#flash-map)
 

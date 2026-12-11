@@ -98,6 +98,12 @@ sim_test!(ram_load_corrupt_higher_version_image, make_no_upgrade_image(&NO_DEPS,
 sim_test!(hw_prot_missing_security_cnt, make_image_with_security_counter(None), run_hw_rollback_prot());
 sim_test!(hw_prot_failed_security_cnt_check, make_image_with_security_counter(Some(0)), run_hw_rollback_prot());
 
+// An IMAGE_TLV_SEC_CNT outside the protected TLV area is not covered by the
+// signature, so an upgrade carrying one there must be rejected, whether or
+// not the bootloader uses image counters.
+sim_test!(unprotected_sec_cnt_test, make_bad_secondary_slot_image(ImageManipulation::UnprotectedSecCnt(1)), run_rejected_upgrade(false));
+sim_test!(unprotected_sec_cnt_perm, make_bad_secondary_slot_image(ImageManipulation::UnprotectedSecCnt(1)), run_rejected_upgrade(true));
+
 // Devices whose erase pages don't line up with the configured logical
 // sector size are excluded from `each_device`, and instead must be
 // rejected by the bootloader's logical sector verification: the boot
