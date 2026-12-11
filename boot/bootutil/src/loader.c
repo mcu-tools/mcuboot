@@ -1858,7 +1858,7 @@ boot_update_hw_rollback_protection(struct boot_loader_state *state)
  * Checks test swap downgrade prevention conditions.
  *
  * Function called only for swap upgrades test run.  It may prevent
- * swap if slot 1 image has <= version number or < security counter
+ * swap if slot 1 image has < version number or < security counter
  *
  * @param  state        Boot loader status information.
  *
