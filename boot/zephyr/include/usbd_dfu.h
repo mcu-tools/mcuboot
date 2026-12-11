@@ -25,7 +25,8 @@ int boot_usb_dfu_enable(void);
  *
  * Blocks until the host has finished downloading an image or @p delay expires.
  * On completion the downloaded image is marked for upgrade, so that the swap
- * is performed on the next boot.
+ * is performed on the next boot. With a single application slot an encrypted
+ * image is decrypted in place instead.
  *
  * @param delay How long to wait; K_FOREVER to wait indefinitely.
  */
