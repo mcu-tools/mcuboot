@@ -7,10 +7,11 @@ list(APPEND include_dirs
 )
 
 list(APPEND hal_srcs
-    ${esp_hal_dir}/components/hal/cache_hal.c
+    ${esp_hal_dir}/components/esp_hal_cache/cache_hal.c
     ${esp_hal_dir}/components/efuse/${MCUBOOT_TARGET}/esp_efuse_table_v0.0_v1.1.c
     ${esp_hal_dir}/components/efuse/src/efuse_controller/keys/with_key_purposes/esp_efuse_api_key.c
-    ${esp_hal_dir}/components/esp_rom/patches/esp_rom_regi2c_${MCUBOOT_TARGET}.c
+    ${esp_hal_dir}/components/esp_hal_regi2c/${MCUBOOT_TARGET}/regi2c_impl.c
+    ${esp_hal_dir}/components/esp_rom/patches/esp_rom_ecdsa.c
     ${esp_hal_dir}/components/esp_hw_support/port/${MCUBOOT_TARGET}/pmu_param.c
 )
 
@@ -28,10 +29,10 @@ list(APPEND LINKER_SCRIPTS
 )
 
 set_source_files_properties(
-    ${esp_hal_dir}/components/bootloader_support/src/esp_image_format.c
+    ${esp_hal_dir}/components/esp_image_verify/src/esp_image_format.c
     ${esp_hal_dir}/components/bootloader_support/bootloader_flash/src/bootloader_flash.c
     ${esp_hal_dir}/components/bootloader_support/bootloader_flash/src/bootloader_flash_config_${MCUBOOT_TARGET}.c
-    ${esp_hal_dir}/components/hal/mmu_hal.c
-    ${esp_hal_dir}/components/hal/cache_hal.c
+    ${esp_hal_dir}/components/esp_hal_cache/mmu_hal.c
+    ${esp_hal_dir}/components/esp_hal_cache/cache_hal.c
     PROPERTIES COMPILE_FLAGS
     "-Wno-logical-op")

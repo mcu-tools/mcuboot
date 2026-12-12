@@ -17,7 +17,7 @@ set(MCUBOOT_ROOT_DIR ${CMAKE_CURRENT_LIST_DIR}/../..)
 set(ESPRESSIF_PORT_DIR ${MCUBOOT_ROOT_DIR}/boot/espressif)
 set(APP_NAME mcuboot_${MCUBOOT_TARGET})
 set(APP_EXECUTABLE ${APP_NAME}.elf)
-set(EXPECTED_IDF_HAL_VERSION "6.0.0")
+set(EXPECTED_IDF_HAL_VERSION "6.2.0")
 
 # Resolved before Kconfig so the SoC capability file can be sourced.
 if(NOT DEFINED ESP_HAL_PATH)

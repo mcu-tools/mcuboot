@@ -140,7 +140,7 @@ int main()
         FIH_PANIC;
     }
 
-    if (!esp_secure_boot_enabled() || !esp_flash_encryption_enabled()) {
+    if (!esp_secure_boot_enabled() || !esp_efuse_is_flash_encryption_enabled()) {
         esp_efuse_batch_write_begin();
     }
 #endif // CONFIG_SECURE_BOOT_FLASH_ENC_KEYS_BURN_TOGETHER
@@ -281,7 +281,7 @@ int main()
     /* Step 7 (see above for full description):
      *   7) Reset system to ensure flash encryption cache resets properly.
      */
-    if (!flash_encryption_enabled && esp_flash_encryption_enabled()) {
+    if (!flash_encryption_enabled && esp_efuse_is_flash_encryption_enabled()) {
         BOOT_LOG_INF("Resetting with flash encryption enabled...");
         bootloader_reset();
     }
