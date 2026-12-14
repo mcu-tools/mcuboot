@@ -143,7 +143,7 @@ class TLV:
                 msg = (
                     f"Invalid custom TLV type value '0x{kind:04x}', allowed "
                     f"value should be between 0x{TLV_VENDOR_RES_MIN:04x} and "
-                    "0x{TLV_VENDOR_RES_MAX:04x}"
+                    f"0x{TLV_VENDOR_RES_MAX:04x}"
                 )
                 raise click.UsageError(msg)
             buf = struct.pack(e + 'HH', kind, len(payload))
