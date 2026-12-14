@@ -130,6 +130,8 @@ pub enum ImageManipulation {
     /// false to overlap by 1 byte
     OverlapImages(bool),
     CorruptHigherVersionImage,
+    /// End the protected TLV area with a zero-length vendor TLV.
+    EmptyProtectedTlv,
 }
 
 
@@ -2478,6 +2480,29 @@ impl Images {
         false
     }
 
+    /// Stage an upgrade that must be accepted, and check that the upgrade
+    /// is installed in the primary slot.
+    pub fn run_accepted_upgrade(&self) -> bool {
+        if !Caps::modifies_flash() {
+            return false;
+        }
+
+        let mut flash = self.flash.clone();
+        self.mark_upgrades(&mut flash, 1);
+
+        if !c::boot_go(&mut flash, &self.areadesc, None, None, false).success() {
+            warn!("Failed first boot");
+            return true;
+        }
+
+        if !self.verify_images(&flash, 0, 1) {
+            warn!("Upgrade not installed in the primary slot");
+            return true;
+        }
+
+        false
+    }
+
     pub fn run_ram_load_boot_with_result(&self, expected_result: bool) -> bool {
         if !Caps::RamLoad.present() {
             return false;
@@ -3067,6 +3092,10 @@ fn install_image_with_key(
 
     if img_manipulation == ImageManipulation::IgnoreRamLoadFlag {
         tlv.set_ignore_ram_load_flag();
+    }
+
+    if img_manipulation == ImageManipulation::EmptyProtectedTlv {
+        tlv.set_empty_protected_tlv();
     }
 
     tlv.set_security_counter(security_counter);
