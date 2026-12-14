@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Twister quarantine list for the "Build Zephyr samples with Twister"
+# workflow (.github/workflows/zephyr_build.yaml).
+#
+# Each entry names a scenario that fails for a reason outside MCUboot,
+# usually a board in the Zephyr tree that has not caught up with an
+# MCUboot change. Twister skips these with "quarantine" as the reason.
+# Keep the list short: remove an entry as soon as the upstream fix lands
+# in Zephyr main.
+
+- scenarios:
+    - sample.mcumgr.smp_svr.udp.802154.subg
+  platforms:
+    - beagleconnect_freedom.*
+  comment: >-
+    The board defaults to MCUBOOT_MODE_SWAP_SCRATCH, which MCUboot has
+    deprecated. Since Zephyr d8b6d3399ba7 propagates
+    DEPRECATED_KCONFIGS_AS_ERRORS to sysbuild images, the MCUboot image
+    fails to configure. Remove this once the board moves off swap-scratch.
