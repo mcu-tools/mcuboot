@@ -37,6 +37,8 @@ fn main() {
     let bootstrap = env::var("CARGO_FEATURE_BOOTSTRAP").is_ok();
     let multiimage = env::var("CARGO_FEATURE_MULTIIMAGE").is_ok();
     let downgrade_prevention = env::var("CARGO_FEATURE_DOWNGRADE_PREVENTION").is_ok();
+    let downgrade_prevention_security_counter =
+        env::var("CARGO_FEATURE_DOWNGRADE_PREVENTION_SECURITY_COUNTER").is_ok();
     let ram_load = env::var("CARGO_FEATURE_RAM_LOAD").is_ok();
     let direct_xip = env::var("CARGO_FEATURE_DIRECT_XIP").is_ok();
     let max_align_16 = env::var("CARGO_FEATURE_MAX_ALIGN_16").is_ok();
@@ -94,8 +96,12 @@ fn main() {
         conf.conf.define("MCUBOOT_SIGN_KEY_2", None);
     }
 
-    if downgrade_prevention && !overwrite_only {
-        panic!("Downgrade prevention requires overwrite only");
+    if downgrade_prevention && (ram_load || direct_xip) {
+        panic!("Downgrade prevention requires overwrite only or a swap mode");
+    }
+
+    if downgrade_prevention_security_counter && overwrite_only {
+        panic!("Security counter based downgrade prevention requires a swap mode");
     }
 
     if bootstrap {
@@ -120,6 +126,8 @@ fn main() {
 
     if downgrade_prevention {
         conf.conf.define("MCUBOOT_DOWNGRADE_PREVENTION", None);
+        conf.conf.define("MCUBOOT_DOWNGRADE_PREVENTION_SECURITY_COUNTER",
+                         Some(if downgrade_prevention_security_counter { "1" } else { "0" }));
     }
 
     if ram_load {

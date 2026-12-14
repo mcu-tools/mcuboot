@@ -159,6 +159,14 @@ struct Dependency {
     version: ImageVersion,
 }
 
+/// Should images carry a security counter TLV?  It is checked by the hardware
+/// rollback protection, and compared between the slots by the security counter
+/// based downgrade prevention.
+fn sec_cnt_tlv_enabled() -> bool {
+    Caps::HwRollbackProtection.present() ||
+        cfg!(feature = "downgrade-prevention-security-counter")
+}
+
 impl TlvGen {
     /// Builder: select which signing key the generator will use. Has no
     /// effect on non-signing TLV kinds.
@@ -372,12 +380,12 @@ impl ManifestGen for TlvGen {
 
     fn protect_size(&self) -> u16 {
         let mut size = 0;
-        if !self.dependencies.is_empty() || (Caps::HwRollbackProtection.present() && self.security_cnt.is_some()) {
+        if !self.dependencies.is_empty() || (sec_cnt_tlv_enabled() && self.security_cnt.is_some()) {
             // include the TLV area header.
             size += 4;
             // add space for each dependency.
             size +=  (self.dependencies.len() as u16) * (4 + std::mem::size_of::<Dependency>() as u16);
-            if Caps::HwRollbackProtection.present() && self.security_cnt.is_some() {
+            if sec_cnt_tlv_enabled() && self.security_cnt.is_some() {
                 size += 4 + 4;
             }
         }
@@ -483,7 +491,7 @@ impl ManifestGen for TlvGen {
             }
 
             // Security counter has to be at the protected TLV area also
-            if Caps::HwRollbackProtection.present() && self.security_cnt.is_some() {
+            if sec_cnt_tlv_enabled() && self.security_cnt.is_some() {
                 protected_tlv.write_u16::<LittleEndian>(TlvKinds::SECCNT as u16).unwrap();
                 protected_tlv.write_u16::<LittleEndian>(std::mem::size_of::<u32>() as u16).unwrap();
                 protected_tlv.write_u32::<LittleEndian>(self.security_cnt.unwrap() as u32).unwrap();

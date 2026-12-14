@@ -579,6 +579,33 @@ impl ImagesBuilder {
         }
     }
 
+    /// Build a primary image and a test upgrade with the given security counters. None means the
+    /// image has no security counter TLV.
+    pub fn make_image_with_security_counters(self, primary_cnt: Option<u32>,
+                                             upgrade_cnt: Option<u32>) -> Images {
+        let mut flash = self.flash;
+        let ram = self.ram.clone(); // TODO: Avoid this clone.
+        let images = self.slots.into_iter().enumerate().map(|(image_num, slots)| {
+            let dep = BoringDep::new(image_num, &NO_DEPS);
+            let primaries = install_image(&mut flash, &self.areadesc, &slots, 0,
+                maximal(32784), &ram, &dep, ImageManipulation::None, primary_cnt);
+            let upgrades = install_image(&mut flash, &self.areadesc, &slots, 1,
+                maximal(41928), &ram, &dep, ImageManipulation::None, upgrade_cnt);
+            mark_upgrade(&mut flash, &slots[1]);
+            OneImage {
+                slots,
+                primaries,
+                upgrades,
+            }}).collect();
+        Images {
+            flash,
+            areadesc: self.areadesc,
+            images,
+            total_count: None,
+            ram: self.ram,
+        }
+    }
+
     /// If security_cnt is None then do not add a security counter TLV, otherwise add the specified value.
     pub fn make_image_with_security_counter(self, security_cnt: Option<u32>) -> Images {
         let mut flash = self.flash;
@@ -1929,7 +1956,9 @@ impl Images {
     // Test that an upgrade is rejected.  Assumes that the image was build
     // such that the upgrade is instead a downgrade.
     pub fn run_nodowngrade(&self) -> bool {
-        if !Caps::DowngradePrevention.present() {
+        // The security counter based check ignores the version.
+        if !Caps::DowngradePrevention.present() ||
+            cfg!(feature = "downgrade-prevention-security-counter") {
             return false;
         }
 
@@ -1951,6 +1980,38 @@ impl Images {
 
         if fails > 0 {
             error!("Error testing downgrade rejection");
+        }
+
+        fails > 0
+    }
+
+    // Test the security counter based downgrade prevention: boot once and check
+    // whether the upgrade was installed.  A rejected upgrade must leave the
+    // primary image in place.
+    pub fn run_downgrade_security_counter(&self, expect_upgrade: bool) -> bool {
+        if !cfg!(feature = "downgrade-prevention-security-counter") {
+            return false;
+        }
+
+        let mut flash = self.flash.clone();
+        let mut fails = 0;
+
+        info!("Try security counter downgrade prevention, expect_upgrade={}", expect_upgrade);
+
+        if !c::boot_go(&mut flash, &self.areadesc, None, None, false).success() {
+            warn!("Failed first boot");
+            fails += 1;
+        }
+
+        let against = if expect_upgrade { 1 } else { 0 };
+        if !self.verify_images(&flash, 0, against) {
+            warn!("Primary slot does not hold the {} image",
+                  if expect_upgrade { "upgrade" } else { "original" });
+            fails += 1;
+        }
+
+        if fails > 0 {
+            error!("Error testing security counter downgrade prevention");
         }
 
         fails > 0

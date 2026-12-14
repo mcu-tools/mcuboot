@@ -78,6 +78,16 @@ sim_test!(wrong_load_addr, make_bad_secondary_slot_image(ImageManipulation::Wron
 sim_test!(status_write_fails_complete, make_image(&NO_DEPS, true), run_with_status_fails_complete());
 sim_test!(status_write_fails_with_reset, make_image(&NO_DEPS, true), run_with_status_fails_with_reset());
 sim_test!(downgrade_prevention, make_image(&REV_DEPS, true), run_nodowngrade());
+sim_test!(downgrade_sec_cnt_lower, make_image_with_security_counters(Some(5), Some(4)),
+          run_downgrade_security_counter(false));
+sim_test!(downgrade_sec_cnt_equal, make_image_with_security_counters(Some(5), Some(5)),
+          run_downgrade_security_counter(true));
+sim_test!(downgrade_sec_cnt_higher, make_image_with_security_counters(Some(5), Some(6)),
+          run_downgrade_security_counter(true));
+sim_test!(downgrade_sec_cnt_missing_upgrade, make_image_with_security_counters(Some(5), None),
+          run_downgrade_security_counter(false));
+sim_test!(downgrade_sec_cnt_missing_primary, make_image_with_security_counters(None, Some(1)),
+          run_downgrade_security_counter(true));
 
 sim_test!(direct_xip_first, make_no_upgrade_image(&NO_DEPS, ImageManipulation::None), run_direct_xip());
 #[cfg(not(feature = "check-load-addr"))]
