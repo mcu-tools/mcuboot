@@ -965,13 +965,17 @@ bs_slot_info(uint8_t op, char *buf, int len)
 
     if (op != NMGR_OP_READ) {
         bs_rc_rsp(MGMT_ERR_ENOTSUP);
+        return;
     }
 
     image_max_sizes = boot_get_max_app_size();
 
-    zcbor_map_start_encode(cbor_state, 1);
-    zcbor_tstr_put_lit_cast(cbor_state, "images");
-    zcbor_list_start_encode(cbor_state, MCUBOOT_IMAGE_NUMBER);
+    ok = zcbor_map_start_encode(cbor_state, 1) &&
+         zcbor_tstr_put_lit_cast(cbor_state, "images") &&
+         zcbor_list_start_encode(cbor_state, MCUBOOT_IMAGE_NUMBER);
+    if (!ok) {
+        goto finish;
+    }
 
     IMAGES_ITER(image_index) {
         for (slot = 0; slot < BOOT_NUM_SLOTS; slot++) {
@@ -1082,12 +1086,12 @@ bs_slot_info(uint8_t op, char *buf, int len)
          zcbor_map_end_encode(cbor_state, 1);
 
 finish:
-    if (!ok) {
+    if (ok) {
+        boot_serial_output();
+    } else {
         reset_cbor_state();
         bs_rc_rsp(MGMT_ERR_ENOMEM);
     }
-
-    boot_serial_output();
 }
 #endif
 
