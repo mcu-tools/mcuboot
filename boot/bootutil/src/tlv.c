@@ -162,13 +162,13 @@ bootutil_tlv_iter_next(struct image_tlv_iter *it, uint32_t *off, uint16_t *len,
         }
 
         /*
-         * Validate against the end of the section actually being
-         * iterated: the protected area when iterating protected TLVs,
-         * the whole TLV area otherwise. This keeps a protected TLV
-         * whose payload spills past prot_end from being handed to a
-         * protected-only caller as if it were protected data.
+         * Validate against the end of the section the TLV starts in:
+         * the protected area for a TLV that starts before prot_end, the
+         * whole TLV area otherwise. This keeps a protected TLV whose
+         * payload spills past prot_end from being handed to any caller
+         * as if it were protected data.
          */
-        uint32_t end = it->prot ? it->prot_end : it->tlv_end;
+        uint32_t end = it->tlv_off < it->prot_end ? it->prot_end : it->tlv_end;
 
         /*
          * Ensure the TLV header fits before loading it, so the load
@@ -227,7 +227,8 @@ bootutil_tlv_iter_next(struct image_tlv_iter *it, uint32_t *off, uint16_t *len,
  * Return if a TLV entry is in the protected area.
  *
  * @param it The image TLV iterator struct
- * @param off The offset of the entry to check.
+ * @param off The payload offset of the entry, as returned by
+ *            bootutil_tlv_iter_next().
  *
  * @return 0 if this TLV iterator entry is not protected.
  *         1 if this TLV iterator entry is in the protected region
@@ -240,5 +241,5 @@ bootutil_tlv_iter_is_prot(struct image_tlv_iter *it, uint32_t off)
         return -1;
     }
 
-    return off < it->prot_end;
+    return off <= it->prot_end;
 }
