@@ -53,6 +53,8 @@ jobs:
               - 'boot/bootutil/**'
               - 'scripts/**'
               - 'zephyr/**'
+              - '.github/workflows/zephyr_build.yaml'
+              - 'ci/zephyr_quarantine.yaml'
       - id: decide
         run: |
           if [[ "${{ steps.filter.outputs.src }}" == "true" \
@@ -125,7 +127,9 @@ jobs:
           export ZEPHYR_TOOLCHAIN_VARIANT=zephyr
           echo "Using Zephyr version: ${{ env.ZEPHYR_VERSION }}"
           echo "Using Mcuboot version: ${{ env.MCUBOOT_VERSION }}"
-          ./scripts/twister --inline-logs -v -N -M --integration --overflow-as-errors ${test_paths}
+          ./scripts/twister --inline-logs -v -N -M --integration --overflow-as-errors \
+            --quarantine-list ../bootloader/mcuboot/ci/zephyr_quarantine.yaml \
+            ${test_paths}
 
       - name: Upload Tests Results
         uses: actions/upload-artifact@v4
