@@ -6,7 +6,9 @@ from pathlib import Path
 
 import pytest
 from click.testing import CliRunner
-from imgtool.image import IMAGE_MAGIC, TLV_INFO_MAGIC, Image, VerifyResult
+from imgtool.image import (
+    IMAGE_MAGIC, TLV_INFO_MAGIC, TLV_PROT_INFO_MAGIC, TLV_VALUES, Image, VerifyResult,
+)
 from imgtool.main import imgtool
 
 
@@ -56,7 +58,8 @@ def test_verify_truncated_tlv_info(tmp_path, tail):
 
 
 @pytest.mark.parametrize('pure', [False, True])
-def test_verify_signed_image(tmp_path, pure):
+@pytest.mark.parametrize('security_counter', [None, 42])
+def test_verify_signed_image(tmp_path, pure, security_counter):
     runner = CliRunner()
     key = Path(__file__).parents[2] / 'root-ed25519.pem'
     source = tmp_path / 'firmware.bin'
@@ -67,8 +70,21 @@ def test_verify_signed_image(tmp_path, pure):
             str(source), str(signed)]
     if pure:
         args.append('--pure')
+    if security_counter is not None:
+        args.extend(['--security-counter', str(security_counter)])
     result = runner.invoke(imgtool, args)
     assert result.exit_code == 0, result.output
+    if security_counter is not None:
+        data = signed.read_bytes()
+        header_size, protected_size, image_size = struct.unpack_from('<HHI', data, 8)
+        protected_offset = header_size + image_size
+        magic, total = struct.unpack_from('<HH', data, protected_offset)
+        assert magic == TLV_PROT_INFO_MAGIC
+        assert total == protected_size == 12
+        tlv_type, reserved, length, counter = struct.unpack_from(
+            '<BBHI', data, protected_offset + 4)
+        assert (tlv_type, reserved, length, counter) == (
+            TLV_VALUES['SEC_CNT'], 0, 4, security_counter)
     result = runner.invoke(imgtool, ['verify', '--key', str(key), str(signed)])
     assert result.exit_code == 0, result.output
     assert 'Image was correctly validated' in result.output
