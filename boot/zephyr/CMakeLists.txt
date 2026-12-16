@@ -164,6 +164,11 @@ else()
     zephyr_sources(
       ${BOOT_DIR}/bootutil/src/swap_move.c
     )
+    if(CONFIG_BOOT_SWAP_STATUS_COMPACT)
+      zephyr_sources(
+        ${BOOT_DIR}/bootutil/src/swap_status_compact.c
+      )
+    endif()
   elseif(CONFIG_BOOT_SWAP_USING_OFFSET)
     zephyr_sources(
       ${BOOT_DIR}/bootutil/src/swap_offset.c

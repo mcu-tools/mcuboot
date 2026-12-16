@@ -22,6 +22,7 @@ fn main() {
     let sig_second_key = env::var("CARGO_FEATURE_SIG_SECOND_KEY").is_ok();
     let overwrite_only = env::var("CARGO_FEATURE_OVERWRITE_ONLY").is_ok();
     let swap_move = env::var("CARGO_FEATURE_SWAP_MOVE").is_ok();
+    let swap_status_compact = env::var("CARGO_FEATURE_SWAP_STATUS_COMPACT").is_ok();
     let swap_offset = env::var("CARGO_FEATURE_SWAP_OFFSET").is_ok();
     let validate_primary_slot =
                   env::var("CARGO_FEATURE_VALIDATE_PRIMARY_SLOT").is_ok();
@@ -628,6 +629,11 @@ fn main() {
     conf.file("../../boot/bootutil/src/swap_misc.c");
     conf.file("../../boot/bootutil/src/swap_scratch.c");
     conf.file("../../boot/bootutil/src/swap_move.c");
+        if swap_status_compact {
+            conf.conf.define("MCUBOOT_SWAP_STATUS_COMPACT", None);
+            conf.conf.define("MCUBOOT_SWAP_STATUS_BANK_SIZE", Some("4096U"));
+            conf.file("../../boot/bootutil/src/swap_status_compact.c");
+        }
     conf.file("../../boot/bootutil/src/swap_offset.c");
     conf.file("../../boot/bootutil/src/caps.c");
     conf.file("../../boot/bootutil/src/bootutil_misc.c");

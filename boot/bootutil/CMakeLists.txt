@@ -34,6 +34,7 @@ target_sources(bootutil
         src/loader.c
         src/swap_misc.c
         src/swap_move.c
+        src/swap_status_compact.c
         src/swap_offset.c
         src/swap_scratch.c
         src/ram_load.c

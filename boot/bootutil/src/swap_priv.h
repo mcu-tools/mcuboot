@@ -148,4 +148,16 @@ bool swap_write_block_size_check(struct boot_loader_state *state);
  */
 uint32_t app_max_size(struct boot_loader_state *state);
 
+
+#if defined(MCUBOOT_SWAP_STATUS_COMPACT) && defined(MCUBOOT_SWAP_USING_MOVE)
+#ifndef MCUBOOT_SWAP_STATUS_BANK_SIZE
+#define MCUBOOT_SWAP_STATUS_BANK_SIZE 4096U
+#endif
+int swap_compact_write_status(const struct boot_loader_state *state,
+                              const struct boot_status *bs);
+int swap_compact_read_status_bytes(const struct flash_area *fap,
+                                   struct boot_loader_state *state,
+                                   struct boot_status *bs);
+#endif
+
 #endif /* H_SWAP_PRIV_ */

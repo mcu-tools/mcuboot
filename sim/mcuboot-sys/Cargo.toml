@@ -47,6 +47,7 @@ swap-offset = []
 
 # Swap using move move
 swap-move = []
+swap-status-compact = ["swap-move"]
 
 # Disable validation of the primary slot
 validate-primary-slot = []

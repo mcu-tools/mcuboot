@@ -90,13 +90,29 @@ boot_status_entry_sz(uint32_t min_write_sz)
 uint32_t
 boot_status_sz(uint32_t min_write_sz)
 {
+#if defined(MCUBOOT_SWAP_STATUS_COMPACT) && defined(MCUBOOT_SWAP_USING_MOVE)
+    (void)min_write_sz;
+#ifndef MCUBOOT_SWAP_STATUS_BANK_SIZE
+#define MCUBOOT_SWAP_STATUS_BANK_SIZE 4096U
+#endif
+    return 2U * MCUBOOT_SWAP_STATUS_BANK_SIZE;
+#else
     return BOOT_STATUS_MAX_ENTRIES * boot_status_entry_sz(min_write_sz);
+#endif
 }
 
 uint32_t
 boot_trailer_sz(uint32_t min_write_sz)
 {
+#if defined(MCUBOOT_SWAP_STATUS_COMPACT) && defined(MCUBOOT_SWAP_USING_MOVE)
+    uint32_t bank_sz = MCUBOOT_SWAP_STATUS_BANK_SIZE;
+    uint32_t info_sz = boot_trailer_info_sz();
+    uint32_t info_aligned = ((info_sz + bank_sz - 1U) / bank_sz) * bank_sz;
+
+    return boot_status_sz(min_write_sz) + info_aligned;
+#else
     return boot_status_sz(min_write_sz) + boot_trailer_info_sz();
+#endif
 }
 
 #ifdef MCUBOOT_SWAP_USING_SCRATCH
