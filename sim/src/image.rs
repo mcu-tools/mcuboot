@@ -1877,6 +1877,81 @@ impl Images {
         fails > 0
     }
 
+    /// Boot with a swap status in the primary trailer whose swap size is
+    /// erased, so the image headers can't be read with it.
+    ///
+    /// First, the state of issue #2993: a completed upgrade leaves its
+    /// status behind, then a tool installs a confirmed image by rewriting
+    /// only the end of the slot, which erases the swap size, swap info and
+    /// copy-done fields.  The valid image in the primary slot must boot.
+    ///
+    /// Then, an upgrade interrupted at a number of points, with the swap
+    /// size then erased.  The swap can't be resumed; whenever the boot
+    /// succeeds, each primary slot must hold one of its two valid images,
+    /// never a partly swapped one.
+    pub fn run_erased_swap_size(&self) -> bool {
+        if !self.is_swap_upgrade() || !Caps::modifies_flash() {
+            return false;
+        }
+
+        let mut fails = 0;
+
+        let mut flash = self.flash.clone();
+        self.mark_permanent_upgrades(&mut flash, 1);
+        if !c::boot_go(&mut flash, &self.areadesc, None, None, false).success_no_asserts() {
+            error!("Failed upgrade before erasing the swap size");
+            return true;
+        }
+        for image in &self.images {
+            // Everything but image_ok and the magic.
+            let slot = &image.slots[0];
+            erase_trailer_fields(&mut flash, slot, slot.trailer_off + c::boot_max_align() * 3);
+        }
+        for i in 0 .. 3 {
+            let result = c::boot_go(&mut flash, &self.areadesc, None, None, false);
+            if !result.success_no_asserts() || !self.verify_images(&flash, 0, 1) {
+                warn!("Valid image with a stale status didn't boot, boot {}: {:?}",
+                      i + 1, result);
+                fails += 1;
+                break;
+            }
+        }
+
+        let total_flash_ops = self.total_count.unwrap();
+        let step = if skip_slow_test() { (total_flash_ops / 16).max(1) } else { 1 };
+        let mut stop = 1;
+        while stop < total_flash_ops {
+            let mut flash = self.flash.clone();
+            let mut counter = stop;
+            if c::boot_go(&mut flash, &self.areadesc, Some(&mut counter), None,
+                          false).interrupted() {
+                for image in &self.images {
+                    let slot = &image.slots[0];
+                    erase_trailer_fields(&mut flash, slot, swap_size_off(slot) + c::boot_max_align());
+                }
+                let result = c::boot_go(&mut flash, &self.areadesc, None, None, false);
+                // Each image on its own: with several images, one may
+                // already have been swapped and the other not.
+                let whole = self.images.iter().all(|image| {
+                    verify_image(&flash, &image.slots[0], &image.primaries) ||
+                        verify_image(&flash, &image.slots[0], &image.upgrades)
+                });
+                if result.success() && !whole {
+                    warn!("Booted a partly swapped image after a reset at {} of {}",
+                          stop, total_flash_ops);
+                    fails += 1;
+                }
+            }
+            stop += step;
+        }
+
+        if fails > 0 {
+            error!("Erased swap size: {} failures", fails);
+        }
+
+        fails > 0
+    }
+
     /// Boot with an upgrade staged on a device whose reported sector
     /// layout is incompatible with the configured logical sector size.
     /// The bootloader's logical sector verification must refuse to touch
@@ -3659,6 +3734,44 @@ pub fn mark_upgrade(flash: &mut SimMultiFlash, slot: &SlotInfo) {
         dev.write(offset - (offset % align), &buf).unwrap();
     } else {
         dev.write(offset, MAGIC).unwrap();
+    }
+}
+
+/// Offset of the swap size in a slot's trailer.  With swap-offset, the
+/// unprotected TLV sizes sit between the swap size and the swap info.
+fn swap_size_off(slot: &SlotInfo) -> usize {
+    if Caps::SwapUsingOffset.present() {
+        slot.trailer_off - c::boot_max_align()
+    } else {
+        slot.trailer_off
+    }
+}
+
+/// Erase the trailer fields of a slot from the swap size up to, but not
+/// including, the field at `end`, and keep the rest of the sector, as a
+/// tool that rewrites only the end of the slot would.
+fn erase_trailer_fields(flash: &mut SimMultiFlash, slot: &SlotInfo, end: usize) {
+    let dev = flash.get_mut(&slot.dev_id).unwrap();
+    let start = swap_size_off(slot);
+    let erased = dev.erased_val();
+    let align = dev.align();
+    let sectors: Vec<_> = dev.sector_iter()
+        .filter(|s| s.base < end && start < s.base + s.size)
+        .collect();
+
+    for sector in sectors {
+        let mut buf = vec![erased; sector.size];
+        dev.read(sector.base, &mut buf).unwrap();
+        for off in start.max(sector.base) .. end.min(sector.base + sector.size) {
+            buf[off - sector.base] = erased;
+        }
+
+        dev.erase(sector.base, sector.size).unwrap();
+        for (i, chunk) in buf.chunks(align).enumerate() {
+            if chunk.iter().any(|&b| b != erased) {
+                dev.write(sector.base + i * align, chunk).unwrap();
+            }
+        }
     }
 }
 

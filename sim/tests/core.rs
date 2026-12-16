@@ -71,6 +71,7 @@ sim_test!(swap_write_fail_scratch, make_image(&NO_DEPS, false), run_swap_write_f
 sim_test!(overwrite_write_fail, make_image(&NO_DEPS, false), run_overwrite_write_fail());
 sim_test!(status_gap, make_image(&NO_DEPS, false), run_status_gap());
 sim_test!(resume_invalid_image, make_bad_secondary_slot_image(ImageManipulation::BadSignature), run_resume_invalid_image());
+sim_test!(erased_swap_size, make_image(&NO_DEPS, false), run_erased_swap_size());
 sim_test!(primary_enc_key_fail, make_image(&NO_DEPS, false), run_primary_enc_key_fail());
 #[cfg(feature = "check-load-addr")]
 sim_test!(wrong_load_addr, make_bad_secondary_slot_image(ImageManipulation::WrongOffset), run_fail_upgrade_primary_intact());
