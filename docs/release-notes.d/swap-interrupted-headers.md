@@ -1,6 +1,6 @@
-- With swap-scratch, swap-move or swap-offset, a failure to read the image
-  headers of an interrupted swap (for example an erased or out-of-range
-  swap size, or a flash read error) now fails the boot. Previously the
-  boot went on as if no swap was pending, so without
-  `MCUBOOT_VALIDATE_PRIMARY_SLOT` a partly swapped primary slot could be
-  booted without being validated.
+- Without `MCUBOOT_VALIDATE_PRIMARY_SLOT`, when a swap status is found
+  but the image headers can't be read with it (for example an erased or
+  out-of-range swap size, or a flash read error), the primary slot is now
+  validated before the boot goes on, and the boot fails if it is not
+  valid. Previously only its image magic was checked, so a partly swapped
+  primary slot could be booted.

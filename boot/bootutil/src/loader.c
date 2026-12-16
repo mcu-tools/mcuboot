@@ -1669,14 +1669,6 @@ boot_prepare_image_for_update(struct boot_loader_state *state,
          * have been updated in the previous function call.
          */
         rc = boot_read_image_headers(state, !boot_status_is_reset(bs), bs);
-        if (rc != 0 && !boot_status_is_reset(bs)) {
-            /* A swap was interrupted, and the primary slot may hold a
-             * partly swapped image: don't boot it.
-             */
-            BOOT_LOG_ERR("Failed reading image headers of interrupted swap; "
-                         "Image=%u", BOOT_CURR_IMG(state));
-            return rc;
-        }
 #ifdef MCUBOOT_BOOTSTRAP
         /* When bootstrapping it's OK to not have image magic in the primary slot */
         if (rc != 0 && !boot_check_header_erased(state, BOOT_SLOT_PRIMARY)) {
@@ -1687,6 +1679,31 @@ boot_prepare_image_for_update(struct boot_loader_state *state,
             /* Continue with next image if there is one. */
             BOOT_LOG_WRN("Failed reading image headers; Image=%u",
                     BOOT_CURR_IMG(state));
+
+#ifndef MCUBOOT_VALIDATE_PRIMARY_SLOT
+            if (!boot_status_is_reset(bs)) {
+                /* A swap status was found, but the swap can't be resumed
+                 * from it. The primary slot may hold a partly swapped image,
+                 * or a complete image written over a stale status. Without
+                 * validation of the primary slot before booting, only the
+                 * image magic would be checked, so validate it here.
+                 */
+                if (boot_read_image_headers(state, false, NULL) != 0) {
+                    BOOT_LOG_ERR("Failed reading image headers; Image=%u",
+                                 BOOT_CURR_IMG(state));
+                    return BOOT_EFLASH;
+                }
+
+                FIH_CALL(boot_validate_slot, fih_rc,
+                         state, BOOT_SLOT_PRIMARY, NULL, 0);
+                if (FIH_NOT_EQ(fih_rc, FIH_SUCCESS)) {
+                    BOOT_LOG_ERR("Invalid image in primary slot with unusable "
+                                 "swap status; Image=%u", BOOT_CURR_IMG(state));
+                    return BOOT_EBADIMAGE;
+                }
+            }
+#endif
+
             BOOT_SWAP_TYPE(state) = BOOT_SWAP_TYPE_NONE;
             return 0;
         }
