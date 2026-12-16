@@ -444,6 +444,9 @@ boot_status_is_reset(const struct boot_status *bs)
 int
 boot_write_status(const struct boot_loader_state *state, struct boot_status *bs)
 {
+#if defined(MCUBOOT_SWAP_STATUS_COMPACT) && defined(MCUBOOT_SWAP_USING_MOVE)
+    return swap_compact_write_status(state, bs);
+#else
     const struct flash_area *fap;
     uint32_t off;
     int rc = 0;
@@ -486,6 +489,7 @@ boot_write_status(const struct boot_loader_state *state, struct boot_status *bs)
     }
 
     return rc;
+#endif
 }
 #endif /* !MCUBOOT_RAM_LOAD */
 #endif /* !MCUBOOT_DIRECT_XIP */

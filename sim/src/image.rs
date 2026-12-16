@@ -1642,6 +1642,13 @@ impl Images {
             return false;
         }
 
+        // Compact status uses CRC-32 validated append-only log records rather
+        // than a linear per-sector status array, so raw byte gap injection
+        // into linear status offsets does not apply.
+        if cfg!(feature = "swap-status-compact") {
+            return false;
+        }
+
         if Caps::SwapUsingMove.present() {
             let move_fails = self.try_status_gap(true);
             let swap_fails = self.try_status_gap(false);

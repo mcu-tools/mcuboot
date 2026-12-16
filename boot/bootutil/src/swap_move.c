@@ -168,6 +168,9 @@ int
 swap_read_status_bytes(const struct flash_area *fap,
         struct boot_loader_state *state, struct boot_status *bs)
 {
+#if defined(MCUBOOT_SWAP_STATUS_COMPACT)
+    return swap_compact_read_status_bytes(fap, state, bs);
+#else
     uint32_t off;
     uint8_t status;
     int max_entries;
@@ -250,6 +253,7 @@ swap_read_status_bytes(const struct flash_area *fap,
     }
 
     return 0;
+#endif
 }
 
 uint32_t

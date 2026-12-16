@@ -751,6 +751,25 @@ config BOOT_SWAP_SAVE_ENCTLV
 	  JTAG/SWD or primary slot in external flash).
 	  If unsure, leave at the default value.
 
+config BOOT_SWAP_STATUS_COMPACT
+	bool "Compact ping-pong append-only swap status log (experimental)"
+	depends on BOOT_SWAP_USING_MOVE
+	help
+	  If y, replace the linear per-sector swap status array with a fixed-size
+	  two-bank ping-pong append-only status log protected by CRC-32. This keeps
+	  the swap status size constant (2 * BOOT_SWAP_STATUS_BANK_SIZE) regardless
+	  of flash write alignment, avoiding trailer bloat on devices with large
+	  write block sizes (e.g. 32B, 64B, 128B, or 512B).
+
+config BOOT_SWAP_STATUS_BANK_SIZE
+	int "Erase-sector-aligned bank size (bytes) for compact swap status log"
+	depends on BOOT_SWAP_STATUS_COMPACT
+	default 4096
+	help
+	  Size in bytes of each of the two ping-pong status banks. Must be a
+	  multiple of the primary slot flash erase sector size and at least
+	  twice the flash write alignment.
+
 config BOOT_LEGACY_SWAP_OVERHEAD
 	bool "Legacy (2.5 and earlier) swap overhead calculation"
 	depends on BOOT_UPGRADE_ONLY || BOOT_DIRECT_XIP || BOOT_RAM_LOAD
