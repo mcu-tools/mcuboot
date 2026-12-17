@@ -2711,7 +2711,7 @@ boot_update_hw_rollback_protection(struct boot_loader_state *state)
      */
 #if (defined(MCUBOOT_DIRECT_XIP) && defined(MCUBOOT_DIRECT_XIP_REVERT)) || \
     (defined(MCUBOOT_RAM_LOAD) && defined(MCUBOOT_RAM_LOAD_REVERT))
-    /* When the 'revert' mechanism is enabled in direct-xip andr ram load mode, the
+    /* When the 'revert' mechanism is enabled in direct-xip and ram load mode, the
      * security counter can be increased only after reboot, if the image
      * has been confirmed at runtime (the image_ok flag has been set).
      * This way a 'revert' can be performed when it's necessary.
