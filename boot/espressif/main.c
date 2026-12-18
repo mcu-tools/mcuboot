@@ -26,7 +26,8 @@ const struct boot_uart_funcs boot_funcs = {
 };
 #endif
 
-#if defined(CONFIG_EFUSE_VIRTUAL_KEEP_IN_FLASH) || defined(CONFIG_SECURE_BOOT)
+#if defined(CONFIG_EFUSE_VIRTUAL_KEEP_IN_FLASH) || defined(CONFIG_SECURE_BOOT) \
+    || defined(CONFIG_SECURE_FLASH_ENC_ENABLED)
 #include "esp_efuse.h"
 #endif
 #ifdef CONFIG_SECURE_BOOT
