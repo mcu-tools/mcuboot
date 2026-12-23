@@ -93,8 +93,8 @@ primary slot and adds a header and trailer that the bootloader is expecting:
       --cid TEXT                      Unique image class identifier, format:
                                       (<raw_uuid>|<image_class_name>)
       --vector-to-sign [payload|digest]
-                                      send to OUTFILE the payload or payloads
-                                      digest instead of complied image. These data
+                                      send to OUTFILE the payload or payload's
+                                      digest instead of compiled image. These data
                                       can be used for external image signing
       --hmac-sha [auto|256|512]       sha algorithm used in HKDF/HMAC in ECIES key
                                       exchange TLV

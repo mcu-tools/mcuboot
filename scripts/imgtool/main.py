@@ -507,8 +507,8 @@ class BasedIntParamType(click.ParamType):
 @click.option('--hmac-sha', 'hmac_sha', type=click.Choice(valid_hmac_sha), default='auto',
               help='sha algorithm used in HKDF/HMAC in ECIES key exchange TLV')
 @click.option('--vector-to-sign', type=click.Choice(['payload', 'digest']),
-              help='send to OUTFILE the payload or payload''s digest instead '
-              'of complied image. These data can be used for external image '
+              help="send to OUTFILE the payload or payload's digest instead "
+              'of compiled image. These data can be used for external image '
               'signing')
 @click.command(help='''Create a signed or unsigned image\n
                INFILE and OUTFILE are parsed as Intel HEX if the params have
