@@ -118,6 +118,9 @@ pub trait ManifestGen {
     /// Sets the ignore_ram_load_flag so that can be validated when it is missing,
     /// it will not load successfully.
     fn set_ignore_ram_load_flag(&mut self);
+
+    /// End the protected TLV area with a zero-length vendor TLV.
+    fn set_empty_protected_tlv(&mut self);
 }
 
 /// Selects which signing key to use when generating the TLV signature.
@@ -149,6 +152,8 @@ pub struct TlvGen {
     security_cnt: Option<u32>,
     /// Ignore RAM_LOAD flag
     ignore_ram_load_flag: bool,
+    /// End the protected TLV area with a zero-length vendor TLV.
+    empty_protected_tlv: bool,
     /// Which signing key to use.
     signing_key: SigningKey,
 }
@@ -372,13 +377,17 @@ impl ManifestGen for TlvGen {
 
     fn protect_size(&self) -> u16 {
         let mut size = 0;
-        if !self.dependencies.is_empty() || (Caps::HwRollbackProtection.present() && self.security_cnt.is_some()) {
+        if !self.dependencies.is_empty() || (Caps::HwRollbackProtection.present() && self.security_cnt.is_some()) ||
+            self.empty_protected_tlv {
             // include the TLV area header.
             size += 4;
             // add space for each dependency.
             size +=  (self.dependencies.len() as u16) * (4 + std::mem::size_of::<Dependency>() as u16);
             if Caps::HwRollbackProtection.present() && self.security_cnt.is_some() {
                 size += 4 + 4;
+            }
+            if self.empty_protected_tlv {
+                size += 4;
             }
         }
         size
@@ -487,6 +496,11 @@ impl ManifestGen for TlvGen {
                 protected_tlv.write_u16::<LittleEndian>(TlvKinds::SECCNT as u16).unwrap();
                 protected_tlv.write_u16::<LittleEndian>(std::mem::size_of::<u32>() as u16).unwrap();
                 protected_tlv.write_u32::<LittleEndian>(self.security_cnt.unwrap() as u32).unwrap();
+            }
+
+            if self.empty_protected_tlv {
+                protected_tlv.write_u16::<LittleEndian>(0xa0).unwrap();
+                protected_tlv.write_u16::<LittleEndian>(0).unwrap();
             }
 
             assert_eq!(size, protected_tlv.len() as u16, "protected TLV length incorrect");
@@ -887,6 +901,10 @@ impl ManifestGen for TlvGen {
 
     fn set_ignore_ram_load_flag(&mut self) {
         self.ignore_ram_load_flag = true;
+    }
+
+    fn set_empty_protected_tlv(&mut self) {
+        self.empty_protected_tlv = true;
     }
 }
 
