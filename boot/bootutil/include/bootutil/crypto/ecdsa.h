@@ -490,9 +490,15 @@ static inline void bootutil_ecdsa_init(bootutil_ecdsa_context *ctx)
 
 static inline void bootutil_ecdsa_drop(bootutil_ecdsa_context *ctx)
 {
+#if !defined(MCUBOOT_BUILTIN_KEY)
+    /* Only imported keys are owned by this context. */
     if (ctx->key_id != PSA_KEY_ID_NULL) {
         (void)psa_destroy_key(ctx->key_id);
     }
+#else
+    /* Builtin verification keys belong to the platform. */
+    (void)ctx;
+#endif
 }
 
 #if !defined(MCUBOOT_BUILTIN_KEY)
@@ -562,6 +568,12 @@ static inline int bootutil_ecdsa_verify(bootutil_ecdsa_context *ctx,
 
     int rc;
     uint8_t reformatted_signature[96] = {0}; /* Enough for P-384 signature sizes */
+
+    /* Builtin keys bypass public-key import and its PSA initialization. */
+    rc = (int)psa_crypto_init();
+    if (rc != (int)PSA_SUCCESS) {
+        return rc;
+    }
 
     rc = parse_signature_from_rfc5480_encoding(sig, slen, ctx->curve_byte_count,
                                                reformatted_signature);
