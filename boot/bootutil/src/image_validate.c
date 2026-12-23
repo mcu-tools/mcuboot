@@ -167,7 +167,6 @@ static int bootutil_check_for_pure(const struct image_header *hdr, const struct 
 }
 #endif
 
-#ifdef MCUBOOT_USE_TLV_ALLOW_LIST
 /*
  * The following list of TLVs are the only entries allowed in the unprotected
  * TLV section.  All other TLV entries must be in the protected section.
@@ -197,7 +196,6 @@ static const uint16_t allowed_unprot_tlvs[] = {
      /* Mark end with ANY. */
      IMAGE_TLV_ANY,
 };
-#endif
 
 /*
  * Verify the integrity of the image.
@@ -329,7 +327,6 @@ bootutil_img_validate(struct boot_loader_state *state,
             break;
         }
 
-#ifdef MCUBOOT_USE_TLV_ALLOW_LIST
         /*
          * Ensure that the non-protected TLV only has entries necessary to hold
          * the signature.  We also allow encryption related keys to be in the
@@ -349,7 +346,6 @@ bootutil_img_validate(struct boot_loader_state *state,
                   goto out;
              }
         }
-#endif
         switch(type) {
 #if defined(EXPECTED_HASH_TLV) && !defined(MCUBOOT_SIGN_PURE)
         case EXPECTED_HASH_TLV:

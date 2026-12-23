@@ -1383,16 +1383,27 @@ config BOOT_BANNER_STRING
 	default "Using Zephyr OS build" if MCUBOOT_BOOT_BANNER
 
 config MCUBOOT_USE_TLV_ALLOW_LIST
-	bool "Check unprotected TLVs against allow list"
+	bool "Check unprotected TLVs against allow list [DEPRECATED]"
 	default y
 	help
-	  Every unprotected TLV will be checked against list of allowed TLVs,
-	  which is compiled in and depends on configuration; an image that
-	  contain TLV not present on the list will be automaticaly rejected.
-	  This is additional check, as MCUboot will not be parsing TLVs it
-	  has not been compiled to parse in the first place.
-	  Disabling this option will cut down MCUboot size.
-	  The Kconfig controlls MCUboot configuration option MCUBOOT_USE_TLV_ALLOW_LIST.
+	  This option is deprecated and has no effect: the allow list is
+	  always checked.
+	  Every TLV in the unprotected TLV area is checked against a list of
+	  the TLVs that may appear there (the image hash, the signature, the
+	  public key or its hash, and the encryption key TLVs). An image with
+	  any other TLV in the unprotected area is rejected. All other TLVs,
+	  such as IMAGE_TLV_SEC_CNT, IMAGE_TLV_BOOT_RECORD, IMAGE_TLV_UUID_VID
+	  and IMAGE_TLV_UUID_CID, are only acted on when the signature covers
+	  them, so they must be in the protected TLV area.
+
+config MCUBOOT_USE_TLV_ALLOW_LIST_DEPRECATED_SET
+	bool
+	default y if !MCUBOOT_USE_TLV_ALLOW_LIST
+	select DEPRECATED
+	help
+	  Hidden symbol, set when MCUBOOT_USE_TLV_ALLOW_LIST is disabled.
+	  Disabling it no longer has any effect, as the TLV allow list is
+	  always checked.
 
 config BOOT_DECOMPRESSION_SUPPORT
 	bool

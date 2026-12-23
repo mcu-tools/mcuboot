@@ -115,6 +115,10 @@ pub trait ManifestGen {
     /// Set the security counter to the specified value.
     fn set_security_counter(&mut self, security_cnt: Option<u32>);
 
+    /// Add an IMAGE_TLV_SEC_CNT entry with the given value to the
+    /// unprotected TLV area, where the signature does not cover it.
+    fn set_unprotected_sec_cnt(&mut self, sec_cnt: u32);
+
     /// Sets the ignore_ram_load_flag so that can be validated when it is missing,
     /// it will not load successfully.
     fn set_ignore_ram_load_flag(&mut self);
@@ -147,6 +151,8 @@ pub struct TlvGen {
     /// Should this signature be corrupted.
     gen_corrupted: bool,
     security_cnt: Option<u32>,
+    /// Image counter to put in the unprotected TLV area.
+    unprot_sec_cnt: Option<u32>,
     /// Ignore RAM_LOAD flag
     ignore_ram_load_flag: bool,
     /// Which signing key to use.
@@ -449,6 +455,10 @@ impl ManifestGen for TlvGen {
         }
         if self.kinds.contains(&TlvKinds::ENCX25519) {
             estimate += 4 + if aes256 { 96 } else { 80 };
+        }
+
+        if self.unprot_sec_cnt.is_some() {
+            estimate += 4 + 4;
         }
 
         // Gather the size of the protected TLV area.
@@ -846,6 +856,12 @@ impl ManifestGen for TlvGen {
             result.extend_from_slice(&buf);
         }
 
+        if let Some(cnt) = self.unprot_sec_cnt {
+            result.write_u16::<LittleEndian>(TlvKinds::SECCNT as u16).unwrap();
+            result.write_u16::<LittleEndian>(std::mem::size_of::<u32>() as u16).unwrap();
+            result.write_u32::<LittleEndian>(cnt).unwrap();
+        }
+
         // Patch the size back into the TLV header.
         let size = (result.len() - npro_pos) as u16;
         let mut size_buf = &mut result[npro_pos + 2 .. npro_pos + 4];
@@ -883,6 +899,10 @@ impl ManifestGen for TlvGen {
 
     fn set_security_counter(&mut self, security_cnt: Option<u32>) {
         self.security_cnt = security_cnt;
+    }
+
+    fn set_unprotected_sec_cnt(&mut self, sec_cnt: u32) {
+        self.unprot_sec_cnt = Some(sec_cnt);
     }
 
     fn set_ignore_ram_load_flag(&mut self) {

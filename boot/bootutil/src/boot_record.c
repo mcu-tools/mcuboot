@@ -167,6 +167,10 @@ boot_save_boot_status(uint8_t sw_module,
         }
 
         if (type == IMAGE_TLV_BOOT_RECORD) {
+            /* Only a boot record covered by the signature is used. */
+            if (!bootutil_tlv_iter_is_prot(&it, offset)) {
+                continue;
+            }
             if (len > sizeof(buf)) {
                 return -1;
             }
@@ -193,10 +197,11 @@ boot_save_boot_status(uint8_t sw_module,
 
             hash_found = true;
 
-            /* The boot record TLV is part of the protected TLV area which is
-             * located before the other parts of the TLV area (including the
-             * image hash) so at this point it is okay to break the loop
-             * as the boot record TLV should have already been found.
+            /* The boot record TLV is only taken from the protected TLV area,
+             * which is located before the other parts of the TLV area
+             * (including the image hash), so at this point it is okay to
+             * break the loop as the boot record TLV, if present, has already
+             * been found.
              */
             break;
         }
