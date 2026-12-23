@@ -1791,8 +1791,10 @@ boot_serial_output(void)
     uint16_t totlen;
     char pkt_cont[2] = { SHELL_NLIP_DATA_START1, SHELL_NLIP_DATA_START2 };
     char pkt_start[2] = { SHELL_NLIP_PKT_START1, SHELL_NLIP_PKT_START2 };
-    char buf[BOOT_SERIAL_OUT_MAX + sizeof(*bs_hdr) + sizeof(crc) + sizeof(totlen)];
-    char encoded_buf[BASE64_ENCODE_SIZE(sizeof(buf))];
+#define BOOT_SERIAL_OUT_BUF_SIZE \
+    (BOOT_SERIAL_OUT_MAX + sizeof(*bs_hdr) + sizeof(crc) + sizeof(totlen))
+    char buf[BOOT_SERIAL_OUT_BUF_SIZE];
+    char encoded_buf[BASE64_ENCODE_SIZE(BOOT_SERIAL_OUT_BUF_SIZE)];
 #endif
 
     data = bs_obuf;
