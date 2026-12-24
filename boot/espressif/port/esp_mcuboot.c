@@ -17,8 +17,9 @@
 #include "rom/cache.h"
 #include "hal/cache_hal.h"
 #include "hal/mmu_hal.h"
-#include "bootloader_flash_priv.h"
+#include "esp_private/bootloader_flash_internal.h"
 #include "esp_flash_encrypt.h"
+#include "esp_efuse.h"
 #include "mcuboot_config/mcuboot_config.h"
 
 #include "flash_map_backend/flash_map_backend.h"
@@ -248,7 +249,7 @@ int flash_area_read(const struct flash_area *fa, uint32_t off, void *dst,
 static bool aligned_flash_write(size_t dest_addr, const void *src, size_t size, bool erase)
 {
 #ifdef CONFIG_SECURE_FLASH_ENC_ENABLED
-        bool flash_encryption_enabled = esp_flash_encryption_enabled();
+        bool flash_encryption_enabled = esp_efuse_is_flash_encryption_enabled();
 #else
         bool flash_encryption_enabled = false;
 #endif
@@ -436,7 +437,7 @@ int flash_area_write(const struct flash_area *fa, uint32_t off, const void *src,
     BOOT_LOG_DBG("%s: Addr: 0x%08x Length: %d (0x%x)", __func__, (int)start_addr, (int)len, (int)len);
 
 #ifdef CONFIG_SECURE_FLASH_ENC_ENABLED
-    if (esp_flash_encryption_enabled()) {
+    if (esp_efuse_is_flash_encryption_enabled()) {
         /* Ensuring flash region has been erased before writing in order to
          * avoid inconsistences when hardware flash encryption is enabled.
          */
@@ -473,7 +474,7 @@ int flash_area_erase(const struct flash_area *fa, uint32_t off, uint32_t len)
     uint32_t offset = start_addr;
 
     uint32_t bytes_written = MIN(sizeof(write_data), len);
-    if (esp_flash_encryption_enabled()) {
+    if (esp_efuse_is_flash_encryption_enabled()) {
         /* When hardware flash encryption is enabled, force expected erased
          * value (0xFF) into flash when erasing a region.
          *
@@ -514,7 +515,7 @@ uint32_t flash_area_align(const struct flash_area *area)
 
     if (align == 0) {
 #ifdef CONFIG_SECURE_FLASH_ENC_ENABLED
-        bool flash_encryption_enabled = esp_flash_encryption_enabled();
+        bool flash_encryption_enabled = esp_efuse_is_flash_encryption_enabled();
 #else
         bool flash_encryption_enabled = false;
 #endif

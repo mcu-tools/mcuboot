@@ -4,7 +4,7 @@
 
 list(APPEND hal_srcs
     ${esp_hal_dir}/components/esp_hw_support/port/${MCUBOOT_TARGET}/rtc_init.c
-    ${esp_hal_dir}/components/hal/cache_hal.c
+    ${esp_hal_dir}/components/esp_hal_cache/cache_hal.c
     ${esp_hal_dir}/components/efuse/src/efuse_controller/keys/with_key_purposes/esp_efuse_api_key.c
 )
 
@@ -21,6 +21,7 @@ list(APPEND LINKER_SCRIPTS
     -T${esp_hal_dir}/components/esp_rom/${MCUBOOT_TARGET}/ld/${MCUBOOT_TARGET}.rom.libc.ld
     -T${esp_hal_dir}/components/esp_rom/${MCUBOOT_TARGET}/ld/${MCUBOOT_TARGET}.rom.newlib.ld
     -T${esp_hal_dir}/components/esp_rom/${MCUBOOT_TARGET}/ld/${MCUBOOT_TARGET}.rom.version.ld
+    -T${esp_hal_dir}/components/esp_hal_regi2c/${MCUBOOT_TARGET}/rom.regi2c.ld
     )
 
 set_source_files_properties(
