@@ -10,7 +10,7 @@
 #include <bootutil/fault_injection_hardening.h>
 
 #include "bootloader_memory_utils.h"
-#include "bootloader_flash_priv.h"
+#include "esp_private/bootloader_flash_internal.h"
 #include "esp_flash_encrypt.h"
 #include "soc/soc_caps.h"
 #include "hal/cache_ll.h"
