@@ -45,6 +45,17 @@
 
 #define ARRAYSIZE(x)                (sizeof((x)) / sizeof((x)[0]))
 
+/* Write unit of the flash areas.  MCUboot pads the trailer fields to it;
+ * flash with a write unit that can be programmed only once after an erase
+ * (ECC flash words) needs the real value here.
+ */
+
+#ifdef CONFIG_MCUBOOT_FLASH_WRITE_ALIGN
+#  define MCUBOOT_FLASH_WRITE_ALIGN CONFIG_MCUBOOT_FLASH_WRITE_ALIGN
+#else
+#  define MCUBOOT_FLASH_WRITE_ALIGN 1
+#endif
+
 /****************************************************************************
  * Private Types
  ****************************************************************************/
@@ -248,7 +259,7 @@ int flash_area_open(uint8_t id, const struct flash_area **fa)
   int fd;
   int ret;
 
-  BOOT_LOG_INF("ID:%" PRIu8, id);
+  BOOT_LOG_DBG("ID:%" PRIu8, id);
 
   dev = lookup_flash_device_by_id(id);
   if (dev == NULL)
@@ -262,7 +273,7 @@ int flash_area_open(uint8_t id, const struct flash_area **fa)
 
   if (dev->refs++ > 0)
     {
-      BOOT_LOG_INF("Flash area ID %" PRIu8 " already open, count: %" PRIu32 " (+)",
+      BOOT_LOG_DBG("Flash area ID %" PRIu8 " already open, count: %" PRIu32 " (+)",
                    id, dev->refs);
 
       return OK;
@@ -316,13 +327,13 @@ int flash_area_open(uint8_t id, const struct flash_area **fa)
   dev->fa_cfg->fa_off = dev->partinfo.startsector * dev->partinfo.sectorsize;
   dev->fa_cfg->fa_size = dev->partinfo.numsectors * dev->partinfo.sectorsize;
 
-  BOOT_LOG_INF("Flash area offset: 0x%" PRIx32, dev->fa_cfg->fa_off);
-  BOOT_LOG_INF("Flash area size: %" PRIu32, dev->fa_cfg->fa_size);
-  BOOT_LOG_INF("MTD erase state: 0x%" PRIx8, dev->erase_state);
+  BOOT_LOG_DBG("Flash area offset: 0x%" PRIx32, dev->fa_cfg->fa_off);
+  BOOT_LOG_DBG("Flash area size: %" PRIu32, dev->fa_cfg->fa_size);
+  BOOT_LOG_DBG("MTD erase state: 0x%" PRIx8, dev->erase_state);
 
   dev->fd = fd;
 
-  BOOT_LOG_INF("Flash area %" PRIu8 " open, count: %" PRIu32 " (+)", id, dev->refs);
+  BOOT_LOG_DBG("Flash area %" PRIu8 " open, count: %" PRIu32 " (+)", id, dev->refs);
 
   return OK;
 
@@ -351,7 +362,7 @@ errout:
 
 void flash_area_close(const struct flash_area *fa)
 {
-  BOOT_LOG_INF("ID:%" PRIu8, fa->fa_id);
+  BOOT_LOG_DBG("ID:%" PRIu8, fa->fa_id);
 
   struct flash_device_s *dev = lookup_flash_device_by_id(fa->fa_id);
 
@@ -366,7 +377,7 @@ void flash_area_close(const struct flash_area *fa)
       return;
     }
 
-  BOOT_LOG_INF("Close request for flash area %" PRIu8 ", count: %" PRIu32 " (-)",
+  BOOT_LOG_DBG("Close request for flash area %" PRIu8 ", count: %" PRIu32 " (-)",
                fa->fa_id, dev->refs);
 
   if (--dev->refs == 0)
@@ -374,7 +385,7 @@ void flash_area_close(const struct flash_area *fa)
       close(dev->fd);
       dev->fd = -1;
 
-      BOOT_LOG_INF("Flash area %" PRIu8 " closed", fa->fa_id);
+      BOOT_LOG_DBG("Flash area %" PRIu8 " closed", fa->fa_id);
     }
 }
 
@@ -407,7 +418,7 @@ int flash_area_read(const struct flash_area *fa, uint32_t off,
   off_t seekpos;
   ssize_t nbytes;
 
-  BOOT_LOG_INF("ID:%" PRIu8 " offset:%" PRIu32 " length:%" PRIu32,
+  BOOT_LOG_DBG("ID:%" PRIu8 " offset:%" PRIu32 " length:%" PRIu32,
                fa->fa_id, off, len);
 
   dev = lookup_flash_device_by_id(fa->fa_id);
@@ -475,7 +486,7 @@ int flash_area_write(const struct flash_area *fa, uint32_t off,
   off_t seekpos;
   ssize_t nbytes;
 
-  BOOT_LOG_INF("ID:%" PRIu8 " offset:%" PRIu32 " length:%" PRIu32,
+  BOOT_LOG_DBG("ID:%" PRIu8 " offset:%" PRIu32 " length:%" PRIu32,
                fa->fa_id, off, len);
 
   dev = lookup_flash_device_by_id(fa->fa_id);
@@ -513,6 +524,32 @@ int flash_area_write(const struct flash_area *fa, uint32_t off,
       return ERROR;
     }
 
+  if ((uint32_t)nbytes != len)
+    {
+      BOOT_LOG_ERR("Short write to %s: %zd of %" PRIu32,
+                   fa->fa_mtd_path, nbytes, len);
+
+      return ERROR;
+    }
+
+#ifdef CONFIG_MCUBOOT_FLASH_WRITE_SYNC
+  /* O_SYNC does not reach the BCH layer: it keeps the last, partially
+   * written block in its cache until another block is written.  Push it to
+   * the flash now, the swap status must be in flash before the next step.
+   * A block that is written in several pieces is then programmed once per
+   * piece: the writes must cover whole write units of the flash.
+   */
+
+  if (ioctl(dev->fd, BIOC_FLUSH, 0) < 0)
+    {
+      int errcode = errno;
+
+      BOOT_LOG_ERR("Flush of %s failed: %d", fa->fa_mtd_path, errcode);
+
+      return ERROR;
+    }
+#endif
+
   return OK;
 }
 
@@ -542,7 +579,7 @@ int flash_area_erase(const struct flash_area *fa, uint32_t off, uint32_t len)
   struct flash_device_s *dev = lookup_flash_device_by_id(fa->fa_id);
   const size_t sector_size = dev->mtdgeo.erasesize;
 
-  BOOT_LOG_INF("ID:%" PRIu8 " offset:%" PRIu32 " length:%" PRIu32,
+  BOOT_LOG_DBG("ID:%" PRIu8 " offset:%" PRIu32 " length:%" PRIu32,
                fa->fa_id, off, len);
 
   if (off % sector_size != 0 || len % sector_size != 0 ||
@@ -610,13 +647,14 @@ int flash_area_erase(const struct flash_area *fa, uint32_t off, uint32_t len)
 
 uint32_t flash_area_align(const struct flash_area *fa)
 {
-  /* MTD access alignment is handled by the character and block device
-   * drivers.
+  /* The block driver takes writes of any length.  A flash whose write
+   * unit can be programmed only once after an erase needs the trailer
+   * fields padded to that unit: MCUBOOT_FLASH_WRITE_ALIGN.
    */
 
-  const uint32_t minimum_write_length = 1;
+  const uint32_t minimum_write_length = MCUBOOT_FLASH_WRITE_ALIGN;
 
-  BOOT_LOG_INF("ID:%" PRIu8 " align:%" PRIu32,
+  BOOT_LOG_DBG("ID:%" PRIu8 " align:%" PRIu32,
                fa->fa_id, minimum_write_length);
 
   return minimum_write_length;
@@ -648,7 +686,7 @@ uint8_t flash_area_erased_val(const struct flash_area *fa)
 
   erased_val = dev->erase_state;
 
-  BOOT_LOG_INF("ID:%" PRIu8 " erased_val:0x%" PRIx8, fa->fa_id, erased_val);
+  BOOT_LOG_DBG("ID:%" PRIu8 " erased_val:0x%" PRIx8, fa->fa_id, erased_val);
 
   return erased_val;
 }
@@ -683,6 +721,15 @@ int flash_area_get_sectors(int fa_id, uint32_t *count,
 
   for (off = 0; off < fa->fa_size; off += sector_size)
     {
+      if (total_count >= *count)
+        {
+          BOOT_LOG_ERR("Flash area %d has more than %" PRIu32 " sectors "
+                       "of %zu B: raise MCUBOOT_MAX_IMG_SECTORS",
+                       fa_id, *count, sector_size);
+
+          return ERROR;
+        }
+
       /* Note: Offset here is relative to flash area, not device */
 
       sectors[total_count].fs_off = off;
@@ -694,7 +741,7 @@ int flash_area_get_sectors(int fa_id, uint32_t *count,
 
   DEBUGASSERT(total_count == dev->mtdgeo.neraseblocks);
 
-  BOOT_LOG_INF("ID:%d count:%" PRIu32, fa_id, *count);
+  BOOT_LOG_DBG("ID:%d count:%" PRIu32, fa_id, *count);
 
   return OK;
 }
@@ -718,7 +765,7 @@ int flash_area_get_sectors(int fa_id, uint32_t *count,
 
 int flash_area_id_from_multi_image_slot(int image_index, int slot)
 {
-  BOOT_LOG_INF("image_index:%d slot:%d", image_index, slot);
+  BOOT_LOG_DBG("image_index:%d slot:%d", image_index, slot);
 
   switch (slot)
     {
@@ -751,7 +798,7 @@ int flash_area_id_from_multi_image_slot(int image_index, int slot)
 
 int flash_area_id_from_image_slot(int slot)
 {
-  BOOT_LOG_INF("slot:%d", slot);
+  BOOT_LOG_DBG("slot:%d", slot);
 
   return flash_area_id_from_multi_image_slot(0, slot);
 }
@@ -775,7 +822,7 @@ int flash_area_id_from_image_slot(int slot)
 
 int flash_area_id_to_multi_image_slot(int image_index, int area_id)
 {
-  BOOT_LOG_INF("image_index:%d area_id:%d", image_index, area_id);
+  BOOT_LOG_DBG("image_index:%d area_id:%d", image_index, area_id);
 
   if (area_id == FLASH_AREA_IMAGE_PRIMARY(image_index))
     {
@@ -812,7 +859,7 @@ int flash_area_id_from_image_offset(uint32_t offset)
 {
   struct flash_device_s *dev = lookup_flash_device_by_offset(offset);
 
-  BOOT_LOG_INF("offset:%" PRIu32, offset);
+  BOOT_LOG_DBG("offset:%" PRIu32, offset);
 
   if (dev != NULL)
     {

@@ -47,6 +47,10 @@
 
 /* #define MCUBOOT_SIGN_EC256 */
 
+#ifdef CONFIG_MCUBOOT_SIGNATURE_EC256
+#  define MCUBOOT_SIGN_EC256
+#endif
+
 /* Upgrade mode
  *
  * The default is to support A/B image swapping with rollback.  Other modes
@@ -102,6 +106,14 @@
 #  define MCUBOOT_BOOTSTRAP
 #endif
 
+/* Image access hooks (bootutil/boot_hooks.h): the bootloader links the file
+ * of CONFIG_MCUBOOT_IMAGE_ACCESS_HOOKS_FILE.
+ */
+
+#ifdef CONFIG_MCUBOOT_IMAGE_ACCESS_HOOKS
+#  define MCUBOOT_IMAGE_ACCESS_HOOKS
+#endif
+
 /* Cryptographic settings
  *
  * You must choose between mbedTLS and Tinycrypt as source of
@@ -115,6 +127,15 @@
 
 #ifdef CONFIG_MCUBOOT_USE_TINYCRYPT
 #  define MCUBOOT_USE_TINYCRYPT
+#endif
+
+/* Encrypted images: ECIES-P256 key exchange, AES-128-CTR on the payload.
+ * The private key comes from CONFIG_MCUBOOT_ENCRYPT_KEY_FILE (enc_keys.c).
+ */
+
+#ifdef CONFIG_MCUBOOT_ENCRYPT_EC256
+#  define MCUBOOT_ENC_IMAGES
+#  define MCUBOOT_ENCRYPT_EC256
 #endif
 
 /* Always check the signature of the image in the primary slot before
@@ -141,7 +162,19 @@
  * as desirable.
  */
 
-#define MCUBOOT_MAX_IMG_SECTORS 512
+#ifdef CONFIG_MCUBOOT_MAX_IMG_SECTORS
+#  define MCUBOOT_MAX_IMG_SECTORS CONFIG_MCUBOOT_MAX_IMG_SECTORS
+#else
+#  define MCUBOOT_MAX_IMG_SECTORS 512
+#endif
+
+/* Largest write alignment of the flash areas (8 to 32).  The images must
+ * be signed with "imgtool --max-align" set to the same value.
+ */
+
+#ifdef CONFIG_MCUBOOT_BOOT_MAX_ALIGN
+#  define MCUBOOT_BOOT_MAX_ALIGN CONFIG_MCUBOOT_BOOT_MAX_ALIGN
+#endif
 
 /* Default number of separately updateable images; change in case of
  * multiple images.

@@ -10,6 +10,13 @@ The NuttX port of MCUboot secure boot library expects that the platform provides
 Also, these are optional features that may be enabled:
 
 - `CONFIG_MCUBOOT_WATCHDOG`: If `CONFIG_WATCHDOG` is enabled, MCUboot shall reset the watchdog timer indicated by `CONFIG_MCUBOOT_WATCHDOG_DEVPATH` to the current timeout value, preventing any imminent watchdog timeouts.
+- `CONFIG_MCUBOOT_SIGNATURE_EC256`: images signed with ECDSA P-256. The public key is the C file written by `imgtool getpub -k <key.pem> -l c`; it may also define `ecdsa_pub_key2` and `ecdsa_pub_key2_len` (a second `getpub` output, renamed) for a key rotation: an image signed with either key is accepted.
+- `CONFIG_MCUBOOT_ENCRYPT_EC256`: encrypted images (ECIES-P256 key exchange, AES-128-CTR). The private key is the C file written by `imgtool getpriv --minimal -k <key.pem>`.
+- `CONFIG_MCUBOOT_IMAGE_ACCESS_HOOKS`: the image access hooks of `bootutil/boot_hooks.h`, implemented by the platform.
+- `CONFIG_MCUBOOT_FLASH_WRITE_ALIGN`, `CONFIG_MCUBOOT_BOOT_MAX_ALIGN` and `CONFIG_MCUBOOT_MAX_IMG_SECTORS`: see [Write access alignment](#write-access-alignment).
+- `CONFIG_MCUBOOT_FLASH_WRITE_SYNC`: flush the block device cache (`BIOC_FLUSH`) after each write, so that the swap status is in the flash before the next step.
+
+These options are defined by the MCUboot package of the NuttX applications (`apps/boot/mcuboot`).
 
 The porting layer of MCUboot library consists of the following interfaces:
 - `<flash_map_backend/flash_map_backend.h>`, for enabling MCUboot to manage the application firmware image slots in the device storage.
@@ -18,7 +25,7 @@ The porting layer of MCUboot library consists of the following interfaces:
 - `<os/os_malloc.h>`, for providing MCUboot access to the OS memory management interfaces.
 - `<sysflash/sysflash.h>`, for configuration of the system's flash area organization.
 
-The NuttX port of MCUboot is implemented at application-level and requires minimal knowledge about characteristics of the underlying storage device. This is achieved by means of the `BCH` and `FTL` subsystems, which enable MCUboot to manage MTD partitions via character device drivers using standard POSIX filesystem operations (e.g. `open()` / `close()` / `read()` / `write()`).
+The NuttX port of MCUboot is implemented at application-level and requires minimal knowledge about characteristics of the underlying storage device. This is achieved by means of the `BCH` and `FTL` subsystems, which enable MCUboot to manage MTD partitions via character device drivers using standard POSIX filesystem operations (e.g. `open()` / `close()` / `read()` / `write()`). The partitions are opened with `O_DIRECT | O_SYNC`, so that a write programs the flash without the FTL erasing it first, and `flash_area_erase()` erases whole sectors with `MTDIOC_ERASESECTORS`.
 
 ## Creating MCUboot-compatible application firmware images
 
@@ -39,10 +46,19 @@ The MCUboot bootloader application may be enabled by selecting the `CONFIG_MCUBO
 The implementation of `<flash_map_backend/flash_map_backend.h>` expects that the MTD driver for a given image partition handles the following `ioctl` commands:
 - `MTDIOC_GEOMETRY`, for retrieving information about the geometry of the MTD, required for the configuration of the size of each flash area.
 - `MTDIOC_ERASESTATE`, for retrieving the byte value of an erased cell of the MTD, required for the implementation of `flash_area_erased_val()` interface.
+- `MTDIOC_ERASESECTORS`, for erasing the sectors of the flash area in `flash_area_erase()`.
 
 ### Write access alignment
 
-Through `flash_area_align()` interface MCUboot expects that the implementation provides the shortest data length that may be written via `flash_area_write()` interface. The NuttX implementation passes through the `BCH` and `FTL` layers, which appropriately handle the write alignment restrictions of the underlying MTD. So The NuttX implementation of `flash_area_align()` is able to return a fixed value of 1 byte, even if the MTD does not support byte operations.
+Through `flash_area_align()` interface MCUboot expects that the implementation provides the shortest data length that may be written via `flash_area_write()` interface. The NuttX implementation passes through the `BCH` and `FTL` layers, which appropriately handle the write alignment restrictions of the underlying MTD. So the NuttX implementation of `flash_area_align()` returns 1 byte by default, even if the MTD does not support byte operations.
+
+This is not enough for a flash whose write unit can be programmed only once after an erase, such as a flash with ECC words: MCUboot writes the fields of the image trailer separately, and a second write to the same unit fails. For such a flash:
+
+- `CONFIG_MCUBOOT_FLASH_WRITE_ALIGN` is the write unit, returned by `flash_area_align()`;
+- `CONFIG_MCUBOOT_BOOT_MAX_ALIGN` is the largest write unit of the flash areas (`MCUBOOT_BOOT_MAX_ALIGN`), and the images must be signed with `imgtool --align` and `--max-align` set to the same values;
+- `CONFIG_MCUBOOT_FLASH_WRITE_SYNC` makes each write reach the flash before the next one.
+
+`CONFIG_MCUBOOT_MAX_IMG_SECTORS` (`MCUBOOT_MAX_IMG_SECTORS`, 512 by default) must be at least the number of erase sectors of the largest slot. `flash_area_get_sectors()` returns an error for a slot with more sectors.
 
 ## Limitations
 
