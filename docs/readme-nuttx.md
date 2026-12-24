@@ -15,6 +15,7 @@ Also, these are optional features that may be enabled:
 - `CONFIG_MCUBOOT_IMAGE_ACCESS_HOOKS`: the image access hooks of `bootutil/boot_hooks.h`, implemented by the platform.
 - `CONFIG_MCUBOOT_FLASH_WRITE_ALIGN`, `CONFIG_MCUBOOT_BOOT_MAX_ALIGN` and `CONFIG_MCUBOOT_MAX_IMG_SECTORS`: see [Write access alignment](#write-access-alignment).
 - `CONFIG_MCUBOOT_FLASH_WRITE_SYNC`: flush the block device cache (`BIOC_FLUSH`) after each write, so that the swap status is in the flash before the next step.
+- `CONFIG_MCUBOOT_UPDATEABLE_IMAGE_NUMBER`: see [Multiple images](#multiple-images).
 
 These options are defined by the MCUboot package of the NuttX applications (`apps/boot/mcuboot`).
 
@@ -38,6 +39,10 @@ The `CONFIG_MCUBOOT_UPDATE_AGENT_EXAMPLE` example demonstrates this workflow by 
 NuttX port for MCUboot also enables the creation of a secure bootloader application requiring minimal platform-specific implementation. The logical implementation for the secure boot is performed at application-level by the MCUboot library. Once MCUboot validates the application firmware image, it delegates the loading and execution of the application firmware image to a platform-specific routine, which is accessed via `boardctl(BOARDIOC_BOOT_IMAGE)` call. Each platform must then provide an implementation for the `board_boot_image()` for executing the required actions in order to boot a new application firmware image (e.g. deinitialize peripherals, load the Program Counter register with the application firmware image entry point address).
 
 The MCUboot bootloader application may be enabled by selecting the `CONFIG_MCUBOOT_BOOTLOADER` option.
+
+## Multiple images
+
+`CONFIG_MCUBOOT_UPDATEABLE_IMAGE_NUMBER` (`MCUBOOT_IMAGE_NUMBER`, 1 by default) is the number of images that are updated separately, as `CONFIG_UPDATEABLE_IMAGE_NUMBER` of the Zephyr port. Image 0 is the one that boots and uses the slots above; image 1 uses `CONFIG_MCUBOOT_PRIMARY_SLOT_PATH_1` and `CONFIG_MCUBOOT_SECONDARY_SLOT_PATH_1`. The images share the scratch area. The flash area IDs are those of `<sysflash/sysflash.h>` of the Zephyr port, so that `boot_request_upgrade_multi()` and the image dependencies (`imgtool sign --dependencies`) work the same. The application must be built with the same number of images as the bootloader.
 
 ## Assumptions
 

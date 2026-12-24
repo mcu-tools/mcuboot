@@ -176,11 +176,15 @@
 #  define MCUBOOT_BOOT_MAX_ALIGN CONFIG_MCUBOOT_BOOT_MAX_ALIGN
 #endif
 
-/* Default number of separately updateable images; change in case of
- * multiple images.
+/* Number of separately updateable images.  Each image has a primary and a
+ * secondary slot (sysflash/sysflash.h); image 0 is the one that boots.
  */
 
-#define MCUBOOT_IMAGE_NUMBER 1
+#ifdef CONFIG_MCUBOOT_UPDATEABLE_IMAGE_NUMBER
+#  define MCUBOOT_IMAGE_NUMBER CONFIG_MCUBOOT_UPDATEABLE_IMAGE_NUMBER
+#else
+#  define MCUBOOT_IMAGE_NUMBER 1
+#endif
 
 /* Logging */
 

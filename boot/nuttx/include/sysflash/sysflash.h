@@ -21,19 +21,36 @@
 #define __BOOT_NUTTX_INCLUDE_SYSFLASH_SYSFLASH_H
 
 /****************************************************************************
+ * Included Files
+ ****************************************************************************/
+
+#include "mcuboot_config/mcuboot_config.h"
+
+/****************************************************************************
  * Pre-processor Definitions
  ****************************************************************************/
+
+/* Flash area IDs.  Image 0 keeps the IDs of the single image layout
+ * (primary 0, secondary 1, scratch 2); image n > 0 has its primary slot
+ * at 2n + 1 and its secondary slot at 2n + 2: image 1 uses 3 and 4.  The
+ * scratch area is shared by all images.
+ */
 
 #define PRIMARY_ID      0
 #define SECONDARY_ID    1
 #define SCRATCH_ID      2
 
-#define FLASH_AREA_IMAGE_PRIMARY(x)    (((x) == 0) ?        \
-                                         PRIMARY_ID :       \
-                                         PRIMARY_ID)
-#define FLASH_AREA_IMAGE_SECONDARY(x)  (((x) == 0) ?        \
-                                         SECONDARY_ID :     \
-                                         SECONDARY_ID)
+#if MCUBOOT_IMAGE_NUMBER > 1
+#  define FLASH_AREA_IMAGE_PRIMARY(x)    (((x) == 0) ?        \
+                                           PRIMARY_ID :       \
+                                           (2 * (x) + 1))
+#  define FLASH_AREA_IMAGE_SECONDARY(x)  (((x) == 0) ?        \
+                                           SECONDARY_ID :     \
+                                           (2 * (x) + 2))
+#else
+#  define FLASH_AREA_IMAGE_PRIMARY(x)    PRIMARY_ID
+#  define FLASH_AREA_IMAGE_SECONDARY(x)  SECONDARY_ID
+#endif
 #define FLASH_AREA_IMAGE_SCRATCH       SCRATCH_ID
 
 #endif /* __BOOT_NUTTX_INCLUDE_SYSFLASH_SYSFLASH_H */

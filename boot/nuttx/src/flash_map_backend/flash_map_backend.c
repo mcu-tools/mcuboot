@@ -37,6 +37,7 @@
 #include <bootutil/bootutil_log.h>
 
 #include "flash_map_backend/flash_map_backend.h"
+#include "mcuboot_config/mcuboot_config.h"
 #include "sysflash/sysflash.h"
 
 /****************************************************************************
@@ -158,11 +159,71 @@ static struct flash_device_s g_scratch_priv =
   .erase_state = CONFIG_MCUBOOT_DEFAULT_FLASH_ERASE_STATE
 };
 
+#if MCUBOOT_IMAGE_NUMBER > 2
+#  error "The NuttX port supports up to 2 updateable images"
+#endif
+
+#if MCUBOOT_IMAGE_NUMBER > 1
+static struct flash_area g_primary_img1 =
+{
+  .fa_id = FLASH_AREA_IMAGE_PRIMARY(1),
+  .fa_device_id = 0,
+  .fa_off = 0,
+  .fa_size = 0,
+  .fa_mtd_path = CONFIG_MCUBOOT_PRIMARY_SLOT_PATH_1
+};
+
+static struct flash_device_s g_primary_priv_img1 =
+{
+  .fa_cfg = &g_primary_img1,
+  .mtdgeo =
+            {
+              0
+            },
+  .partinfo =
+              {
+                0
+              },
+  .fd = -1,
+  .refs = 0,
+  .erase_state = CONFIG_MCUBOOT_DEFAULT_FLASH_ERASE_STATE
+};
+
+static struct flash_area g_secondary_img1 =
+{
+  .fa_id = FLASH_AREA_IMAGE_SECONDARY(1),
+  .fa_device_id = 0,
+  .fa_off = 0,
+  .fa_size = 0,
+  .fa_mtd_path = CONFIG_MCUBOOT_SECONDARY_SLOT_PATH_1
+};
+
+static struct flash_device_s g_secondary_priv_img1 =
+{
+  .fa_cfg = &g_secondary_img1,
+  .mtdgeo =
+            {
+              0
+            },
+  .partinfo =
+              {
+                0
+              },
+  .fd = -1,
+  .refs = 0,
+  .erase_state = CONFIG_MCUBOOT_DEFAULT_FLASH_ERASE_STATE
+};
+#endif
+
 static struct flash_device_s *g_flash_devices[] =
 {
   &g_primary_priv,
   &g_secondary_priv,
   &g_scratch_priv,
+#if MCUBOOT_IMAGE_NUMBER > 1
+  &g_primary_priv_img1,
+  &g_secondary_priv_img1,
+#endif
 };
 
 /****************************************************************************
@@ -758,8 +819,8 @@ int flash_area_get_sectors(int fa_id, uint32_t *count,
  *   slot        - Image slot, which may be 0 (primary) or 1 (secondary).
  *
  * Returned Value:
- *   Flash area ID (0 or 1), or negative value in case the requested slot
- *   is invalid.
+ *   Flash area ID (sysflash/sysflash.h), or negative value in case the
+ *   requested slot is invalid.
  *
  ****************************************************************************/
 
