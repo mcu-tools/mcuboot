@@ -2463,7 +2463,12 @@ impl Images {
         // set the "stored" security counter to a fixed value.
         c::set_security_counter(0, 30);
 
-        let result = c::boot_go(&mut flash, &self.areadesc, None, None, true);
+        let result = if Caps::RamLoad.present() {
+            let ram = RamBlock::new(self.ram.total - RAM_LOAD_ADDR, RAM_LOAD_ADDR);
+            ram.invoke(|| c::boot_go(&mut flash, &self.areadesc, None, None, true))
+        } else {
+            c::boot_go(&mut flash, &self.areadesc, None, None, true)
+        };
 
         if result.success() {
             warn!("Successful boot when it did not suppose to happen!");
@@ -2476,6 +2481,122 @@ impl Images {
         }
 
         false
+    }
+
+    /// Check when the stored security counters are updated during an upgrade. The images must
+    /// be built with `make_image_with_security_counter(Some(n))`, so that the primary slot holds
+    /// counter n and the secondary slot n + 1.
+    ///
+    /// With overwrite only, the counter is updated as soon as the upgrade is installed. With a
+    /// swap, a test upgrade must not update it until the new image is confirmed, so that a
+    /// revert to the old image is still possible.
+    pub fn run_hw_rollback_counter_update(&self, primary_cnt: u32) -> bool {
+        if !Caps::HwRollbackProtection.present() || !Caps::modifies_flash() {
+            return false;
+        }
+
+        let upgrade_cnt = primary_cnt + 1;
+        let mut fails = 0;
+
+        let set_counters = |value: u32| {
+            c::reset_security_counters();
+            for i in 0 .. self.images.len() {
+                c::set_security_counter(i as u32, value);
+            }
+        };
+        let check_counters = |expected: u32, when: &str| -> usize {
+            let mut fails = 0;
+            for i in 0 .. self.images.len() {
+                let value = c::get_security_counter(i as u32);
+                if value != expected {
+                    warn!("Image {} security counter is {} {}, expected {}",
+                          i, value, when, expected);
+                    fails += 1;
+                }
+            }
+            fails
+        };
+
+        // Test upgrade, booted once.
+        set_counters(primary_cnt);
+        let mut flash = self.flash.clone();
+        self.mark_upgrades(&mut flash, 1);
+
+        if !c::boot_go(&mut flash, &self.areadesc, None, None, false).success() {
+            warn!("Failed first boot");
+            fails += 1;
+        }
+        if !self.verify_images(&flash, 0, 1) {
+            warn!("Upgrade not installed");
+            fails += 1;
+        }
+
+        if !self.is_swap_upgrade() {
+            fails += check_counters(upgrade_cnt, "after the upgrade");
+        } else {
+            fails += check_counters(primary_cnt, "before the upgrade is confirmed");
+
+            // Not confirmed: the next boot reverts, and the counter must still allow it.
+            let mut revert_flash = flash.clone();
+            if !c::boot_go(&mut revert_flash, &self.areadesc, None, None, false).success() {
+                warn!("Failed revert boot");
+                fails += 1;
+            }
+            if !self.verify_images(&revert_flash, 0, 0) {
+                warn!("Old image not restored by the revert");
+                fails += 1;
+            }
+            fails += check_counters(primary_cnt, "after the revert");
+
+            // Confirmed: the counter is updated on the next boot.
+            self.mark_permanent_upgrades(&mut flash, 0);
+            if !c::boot_go(&mut flash, &self.areadesc, None, None, false).success() {
+                warn!("Failed boot after confirming the upgrade");
+                fails += 1;
+            }
+            if !self.verify_images(&flash, 0, 1) {
+                warn!("Confirmed upgrade not kept");
+                fails += 1;
+            }
+            fails += check_counters(upgrade_cnt, "after the upgrade is confirmed");
+        }
+
+        // Permanent upgrade: the counter is updated right away, since there is no revert.
+        set_counters(primary_cnt);
+        let mut flash = self.flash.clone();
+        self.mark_upgrades(&mut flash, 1);
+        self.mark_permanent_upgrades(&mut flash, 1);
+
+        if !c::boot_go(&mut flash, &self.areadesc, None, None, false).success() {
+            warn!("Failed permanent upgrade boot");
+            fails += 1;
+        }
+        if !self.verify_images(&flash, 0, 1) {
+            warn!("Permanent upgrade not installed");
+            fails += 1;
+        }
+        fails += check_counters(upgrade_cnt, "after a permanent upgrade");
+
+        // An upgrade older than the stored counter must not be installed.
+        set_counters(upgrade_cnt + 1);
+        let mut flash = self.flash.clone();
+        self.mark_upgrades(&mut flash, 1);
+
+        // The image in the primary slot is older still, so the boot fails either way.
+        let _ = c::boot_go(&mut flash, &self.areadesc, None, None, false);
+        if self.verify_images(&flash, 0, 1) {
+            warn!("Upgrade with a security counter below the stored one was installed");
+            fails += 1;
+        }
+        fails += check_counters(upgrade_cnt + 1, "after a rejected upgrade");
+
+        c::reset_security_counters();
+
+        if fails > 0 {
+            error!("Security counter update test failed");
+        }
+
+        fails > 0
     }
 
     pub fn run_ram_load_boot_with_result(&self, expected_result: bool) -> bool {

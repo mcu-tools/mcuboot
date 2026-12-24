@@ -97,6 +97,7 @@ sim_test!(ram_load_corrupt_higher_version_image, make_no_upgrade_image(&NO_DEPS,
 
 sim_test!(hw_prot_missing_security_cnt, make_image_with_security_counter(None), run_hw_rollback_prot());
 sim_test!(hw_prot_failed_security_cnt_check, make_image_with_security_counter(Some(0)), run_hw_rollback_prot());
+sim_test!(hw_prot_security_cnt_update, make_image_with_security_counter(Some(5)), run_hw_rollback_counter_update(5));
 
 // Devices whose erase pages don't line up with the configured logical
 // sector size are excluded from `each_device`, and instead must be

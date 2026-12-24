@@ -115,6 +115,7 @@ jobs:
         - "sig-rsa validate-primary-slot ram-load multiimage"
         - "sig-rsa validate-primary-slot direct-xip multiimage"
         - "sig-ecdsa hw-rollback-protection multiimage"
+        - "sig-ecdsa hw-rollback-protection swap-move,sig-ecdsa hw-rollback-protection swap-offset,sig-ecdsa hw-rollback-protection overwrite-only,sig-ecdsa hw-rollback-protection ram-load,sig-ecdsa hw-rollback-protection direct-xip"
         - "sig-ed25519 sig-second-key"
         # Logical sectors: swap bookkeeping in fixed 4K units
         # independent of the physical page layout. Covers each
