@@ -109,6 +109,8 @@ jobs:
         - "sig-ecdsa-mbedtls enc-ec256-mbedtls validate-primary-slot"
         - "sig-ecdsa-mbedtls enc-aes256-ec256 validate-primary-slot"
         - "sig-rsa validate-primary-slot overwrite-only downgrade-prevention"
+        - "sig-rsa downgrade-prevention,sig-ecdsa swap-move downgrade-prevention multiimage,sig-ed25519 swap-offset downgrade-prevention"
+        - "sig-rsa downgrade-prevention-security-counter,sig-ecdsa swap-move downgrade-prevention-security-counter multiimage,sig-ed25519 swap-offset downgrade-prevention-security-counter"
         - "sig-rsa validate-primary-slot ram-load"
         - "sig-rsa enc-rsa validate-primary-slot ram-load"
         - "sig-rsa validate-primary-slot direct-xip"

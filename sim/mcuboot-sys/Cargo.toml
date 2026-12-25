@@ -96,6 +96,10 @@ direct-xip = []
 # Check (in software) against version downgrades.
 downgrade-prevention = []
 
+# Check (in software) against downgrades using the image security counter
+# instead of the version.  Only supported in the swap modes.
+downgrade-prevention-security-counter = ["downgrade-prevention"]
+
 # Support images with 16-byte maximum write alignment value.
 max-align-16 = []
 
