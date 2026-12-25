@@ -70,9 +70,9 @@ struct flash_area;
  * masking would then round to an offset that is not a sector boundary at
  * all.  Reject such sizes at build time instead.
  */
-_Static_assert((MCUBOOT_LOGICAL_SECTOR_SIZE &
-                (MCUBOOT_LOGICAL_SECTOR_SIZE - 1)) == 0,
-               "MCUBOOT_LOGICAL_SECTOR_SIZE must be a power of two");
+BOOT_STATIC_ASSERT((MCUBOOT_LOGICAL_SECTOR_SIZE &
+                    (MCUBOOT_LOGICAL_SECTOR_SIZE - 1)) == 0,
+                   "MCUBOOT_LOGICAL_SECTOR_SIZE must be a power of two");
 #endif
 
 #if defined(MCUBOOT_VERIFY_LOGICAL_SECTORS) && \
@@ -90,8 +90,8 @@ _Static_assert((MCUBOOT_LOGICAL_SECTOR_SIZE &
  * uses the in-tree loaders.
  */
 #ifdef MCUBOOT_BOOT_TMPBUF_SZ
-_Static_assert(MCUBOOT_BOOT_TMPBUF_SZ > 0,
-               "MCUBOOT_BOOT_TMPBUF_SZ must be greater than zero");
+BOOT_STATIC_ASSERT(MCUBOOT_BOOT_TMPBUF_SZ > 0,
+                   "MCUBOOT_BOOT_TMPBUF_SZ must be greater than zero");
 #define BOOT_TMPBUF_SZ  MCUBOOT_BOOT_TMPBUF_SZ
 #else
 #define BOOT_TMPBUF_SZ  256
@@ -230,7 +230,7 @@ extern const union boot_img_magic_t boot_img_magic;
 #define BOOT_IMG_ALIGN  (boot_img_magic.align)
 #endif
 
-_Static_assert(sizeof(boot_img_magic) == BOOT_MAGIC_SZ, "Invalid size for image magic");
+BOOT_STATIC_ASSERT(sizeof(boot_img_magic) == BOOT_MAGIC_SZ, "Invalid size for image magic");
 
 #if !defined(MCUBOOT_DIRECT_XIP) && !defined(MCUBOOT_RAM_LOAD)
 #define ARE_SLOTS_EQUIVALENT()    0

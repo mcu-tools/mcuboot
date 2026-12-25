@@ -43,7 +43,7 @@ extern "C" {
 #define BOOT_IMAGE_NUMBER          1
 #endif
 
-_Static_assert(BOOT_IMAGE_NUMBER > 0, "Invalid value for BOOT_IMAGE_NUMBER");
+BOOT_STATIC_ASSERT(BOOT_IMAGE_NUMBER > 0, "Invalid value for BOOT_IMAGE_NUMBER");
 
 struct image_header;
 /**
