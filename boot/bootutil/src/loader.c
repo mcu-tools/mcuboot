@@ -1702,6 +1702,7 @@ boot_prepare_image_for_update(struct boot_loader_state *state,
             /* Determine the type of swap operation being resumed from the
              * `swap-type` trailer field.
              */
+            mcuboot_status_change(MCUBOOT_STATUS_UPGRADING);
             rc = boot_complete_partial_swap(state, bs);
             if (rc != 0) {
                 BOOT_LOG_ERR("Failed to complete interrupted swap; Image=%u",
