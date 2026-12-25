@@ -1072,6 +1072,16 @@ config BOOT_USE_BENCH
 	  on the particular Zephyr target, and is generally ticks of a
 	  specific board-specific timer.
 
+# Use info log level by default. This is a default rather than an assignment in
+# prj.conf, because the board configurations that build the bootloader without
+# logging leave the choice without a selection. It precedes the template so
+# that it takes priority over the template's default.
+if LOG
+choice MCUBOOT_LOG_LEVEL_CHOICE
+	default MCUBOOT_LOG_LEVEL_INF
+endchoice
+endif
+
 module = MCUBOOT
 module-str = MCUBoot bootloader
 source "subsys/logging/Kconfig.template.log_config"
@@ -1630,5 +1640,17 @@ config LOG_PROCESS_THREAD
 # use MCUboot's own log configuration
 config MCUBOOT_BOOTUTIL_LIB_OWN_LOG
 	bool
+
+# Keeps Zephyr logging changes from using more resources. These are defaults
+# rather than assignments in prj.conf, because the board configurations that
+# build the bootloader without logging leave them without a value.
+if LOG
+choice LOG_MODE
+	default LOG_MODE_MINIMAL
+endchoice
+endif
+
+configdefault LOG_DEFAULT_LEVEL
+	default 0
 
 source "Kconfig.zephyr"
