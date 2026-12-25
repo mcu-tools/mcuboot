@@ -58,7 +58,7 @@ log = "0.4"
 env_logger = "0.9"
 simflash = { path = "simflash" }
 mcuboot-sys = { path = "mcuboot-sys" }
-ring = "0.16.11"
+ring = "0.17.12"
 untrusted = "0.9"
 pem = "1.0"
 cipher = "0.3"

@@ -588,7 +588,7 @@ impl ManifestGen for TlvGen {
             assert_eq!(key_bytes.tag, "RSA PRIVATE KEY");
             let key_pair = RsaKeyPair::from_der(&key_bytes.contents).unwrap();
             let rng = rand::SystemRandom::new();
-            let mut signature = vec![0; key_pair.public_modulus_len()];
+            let mut signature = vec![0; key_pair.public().modulus_len()];
             if is_rsa2048 {
                 assert_eq!(signature.len(), 256);
             } else {
@@ -612,20 +612,21 @@ impl ManifestGen for TlvGen {
             let key_pair;
             let keyhash_size;
             let max_sig_size;
+            let rng = rand::SystemRandom::new();
 
             if self.kinds.contains(&TlvKinds::SHA384) {
                 keyhash = digest::digest(&digest::SHA384, ECDSAP384_PUB_KEY);
                 keyhash_size = 48;
                 key_bytes = pem::parse(include_bytes!("../../root-ec-p384-pkcs8.pem").as_ref()).unwrap();
                 sign_algo = &ECDSA_P384_SHA384_ASN1_SIGNING;
-                key_pair = EcdsaKeyPair::from_pkcs8(sign_algo, &key_bytes.contents).unwrap();
+                key_pair = EcdsaKeyPair::from_pkcs8(sign_algo, &key_bytes.contents, &rng).unwrap();
                 max_sig_size = 104; // 96 bytes for "raw" r and s + at most 8 bytes for ASN.1 encoding
             } else {
                 keyhash = digest::digest(&digest::SHA256, ECDSA256_PUB_KEY);
                 keyhash_size = 32;
                 key_bytes = pem::parse(include_bytes!("../../root-ec-p256-pkcs8.pem").as_ref()).unwrap();
                 sign_algo = &ECDSA_P256_SHA256_ASN1_SIGNING;
-                key_pair = EcdsaKeyPair::from_pkcs8(sign_algo, &key_bytes.contents).unwrap();
+                key_pair = EcdsaKeyPair::from_pkcs8(sign_algo, &key_bytes.contents, &rng).unwrap();
                 max_sig_size = 72; // 64 bytes for "raw" r and s + at most 8 bytes for ASN.1 encoding
             }
 
@@ -639,7 +640,6 @@ impl ManifestGen for TlvGen {
             // ECDSA signing uses a randomly-generated nonce and is therefore non-deterministic.
             // Theoretically, four tries should be needed on average and the probability of not
             // having obtained a signature of the desired size after 100 tries is lower than 10e-12.
-            let rng = rand::SystemRandom::new();
             let max_tries = 100;
             let mut signature;
             let mut tries = 0;
@@ -790,7 +790,7 @@ impl ManifestGen for TlvGen {
             let aes256 = (self.get_flags() & flag) == flag;
 
             let derived_key = match agreement::agree_ephemeral(
-                pk, &peer_pubk, ring::error::Unspecified, |shared| {
+                pk, &peer_pubk, |shared| {
                     let salt = hkdf::Salt::new(hkdf::HKDF_SHA256, &[]);
                     let prk = salt.extract(&shared);
                     let okm_len = if aes256 { 64 } else { 48 };
@@ -800,7 +800,7 @@ impl ManifestGen for TlvGen {
                     };
                     let mut buf = if aes256 { vec![0u8; 64] } else { vec![0u8; 48] };
                     match okm.fill(&mut buf) {
-                        Ok(_) => Ok(buf),
+                        Ok(_) => buf,
                         Err(_) => panic!("Failed generating HKDF output"),
                     }
                 },
