@@ -115,6 +115,7 @@ VerifyResult = Enum(
         'INVALID_HASH',
         'INVALID_SIGNATURE',
         'KEY_MISMATCH',
+        'INVALID_TLV_SIZE',
     ],
 )
 
@@ -923,10 +924,16 @@ class Image:
             return VerifyResult.INVALID_MAGIC, None, None, None
 
         tlv_off = header_size + img_size
+        if tlv_off + TLV_INFO_SIZE > len(b):
+            return VerifyResult.INVALID_TLV_SIZE, None, None, None
         tlv_info = b[tlv_off:tlv_off + TLV_INFO_SIZE]
         magic, tlv_tot = struct.unpack('HH', tlv_info)
         if magic == TLV_PROT_INFO_MAGIC:
+            if tlv_tot < TLV_INFO_SIZE:
+                return VerifyResult.INVALID_TLV_SIZE, None, None, None
             tlv_off += tlv_tot
+            if tlv_off + TLV_INFO_SIZE > len(b):
+                return VerifyResult.INVALID_TLV_SIZE, None, None, None
             tlv_info = b[tlv_off:tlv_off + TLV_INFO_SIZE]
             magic, tlv_tot = struct.unpack('HH', tlv_info)
 
@@ -939,15 +946,20 @@ class Image:
         prot_tlv_size = tlv_off
         hash_region = b[:prot_tlv_size]
         tlv_end = tlv_off + tlv_tot
+        if tlv_tot < TLV_INFO_SIZE or tlv_end > len(b):
+            return VerifyResult.INVALID_TLV_SIZE, None, None, None
         tlv_off += TLV_INFO_SIZE  # skip tlv info
 
         # First scan all TLVs in search of SIG_PURE
         while tlv_off < tlv_end:
+            if tlv_off + TLV_SIZE > tlv_end:
+                return VerifyResult.INVALID_TLV_SIZE, None, None, None
             tlv = b[tlv_off:tlv_off + TLV_SIZE]
             tlv_type, _, tlv_len = struct.unpack('BBH', tlv)
+            if tlv_off + TLV_SIZE + tlv_len > tlv_end:
+                return VerifyResult.INVALID_TLV_SIZE, None, None, None
             if tlv_type == TLV_VALUES['SIG_PURE']:
                 is_pure = True
-                break
             tlv_off += TLV_SIZE + tlv_len
 
         digest = None
