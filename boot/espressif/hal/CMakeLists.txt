@@ -57,10 +57,19 @@ list(APPEND include_dirs
     ${esp_hal_dir}/components/esp_hw_support/port/include
     ${esp_hal_dir}/components/esp_hw_support/port/${MCUBOOT_TARGET}/include
     ${esp_hal_dir}/components/esp_hw_support/include/esp_private
-    ${esp_hal_dir}/components/esp_hw_support/mspi_timing_tuning/include
+    ${esp_hal_dir}/components/esp_sleep/include
     ${esp_hal_dir}/components/esp_hw_support/port/${MCUBOOT_TARGET}
     ${esp_hal_dir}/components/hal/${MCUBOOT_TARGET}/include
     ${esp_hal_dir}/components/hal/include
+    ${esp_hal_dir}/components/esp_hal_cache/include
+    ${esp_hal_dir}/components/esp_hal_cache/${MCUBOOT_TARGET}/include
+    ${esp_hal_dir}/components/esp_hal_debug_assist/include
+    ${esp_hal_dir}/components/esp_hal_debug_assist/${MCUBOOT_TARGET}/include
+    ${esp_hal_dir}/components/esp_hal_regi2c/include
+    ${esp_hal_dir}/components/esp_hal_regi2c/${MCUBOOT_TARGET}/include
+    ${esp_hal_dir}/components/esp_mspi/include
+    ${esp_hal_dir}/components/esp_mspi/mspi_timing_tuning/include
+    ${esp_hal_dir}/components/esp_image_verify/private_include
     ${esp_hal_dir}/components/esp_hal_rtc_timer/include
     ${esp_hal_dir}/components/esp_hal_rtc_timer/${MCUBOOT_TARGET}/include
     ${esp_hal_dir}/components/esp_hal_timg/include
@@ -97,20 +106,22 @@ set(hal_srcs
     ${esp_hal_dir}/components/bootloader_support/bootloader_flash/src/bootloader_flash.c
     ${esp_hal_dir}/components/bootloader_support/bootloader_flash/src/bootloader_flash_config_${MCUBOOT_TARGET}.c
     ${esp_hal_dir}/components/bootloader_support/bootloader_flash/src/flash_qio_mode.c
-    ${esp_hal_dir}/components/spi_flash/spi_flash_wrap.c
+    ${esp_hal_dir}/components/esp_mspi/spi_flash_wrap.c
     ${esp_hal_dir}/components/bootloader_support/src/bootloader_clock_init.c
     ${esp_hal_dir}/components/bootloader_support/src/bootloader_clock_loader.c
     ${esp_hal_dir}/components/bootloader_support/src/bootloader_efuse.c
     ${esp_hal_dir}/components/bootloader_support/src/bootloader_panic.c
+    ${esp_hal_dir}/components/bootloader_support/src/bootloader_reset_common.c
     ${esp_hal_dir}/components/bootloader_support/src/bootloader_mem.c
     ${esp_hal_dir}/components/bootloader_support/src/bootloader_random.c
     ${esp_hal_dir}/components/bootloader_support/src/bootloader_random_${MCUBOOT_TARGET}.c
     ${esp_hal_dir}/components/bootloader_support/src/bootloader_utility.c
-    ${esp_hal_dir}/components/bootloader_support/src/esp_image_format.c
+    ${esp_hal_dir}/components/esp_image_verify/src/esp_image_format.c
     ${esp_hal_dir}/components/bootloader_support/src/${MCUBOOT_TARGET}/bootloader_soc.c
-    ${esp_hal_dir}/components/bootloader_support/src/bootloader_sha.c
+    ${esp_hal_dir}/components/esp_image_verify/src/bootloader_sha.c
+    ${esp_hal_dir}/components/esp_image_verify/src/bootloader_sha_flash.c
     ${esp_hal_dir}/components/hal/efuse_hal.c
-    ${esp_hal_dir}/components/hal/mmu_hal.c
+    ${esp_hal_dir}/components/esp_hal_cache/mmu_hal.c
     ${esp_hal_dir}/components/esp_hal_wdt/wdt_hal_iram.c
     ${esp_hal_dir}/components/hal/${MCUBOOT_TARGET}/efuse_hal.c
     ${esp_hal_dir}/components/esp_hal_uart/${MCUBOOT_TARGET}/uart_periph.c
@@ -135,6 +146,7 @@ set(hal_srcs
 
 set_source_files_properties(
     ${esp_hal_dir}/components/efuse/src/esp_efuse_utility.c
+    ${esp_hal_dir}/components/bootloader_support/src/bootloader_init.c
     PROPERTIES COMPILE_FLAGS
     "-Wno-unused-variable"
     )
@@ -149,9 +161,11 @@ if(DEFINED CONFIG_SECURE_BOOT_V2_ENABLED OR DEFINED CONFIG_SECURE_FLASH_ENC_ENAB
     list(APPEND hal_srcs
         ${esp_hal_dir}/components/esp_security/src/esp_crypto_lock.c
         ${esp_hal_dir}/components/esp_security/src/esp_crypto_periph_clk.c
+        ${esp_hal_dir}/components/esp_security/src/${MCUBOOT_TARGET}/esp_crypto_clk.c
         )
     list(APPEND include_dirs
         ${esp_hal_dir}/components/esp_security/include
+        ${esp_hal_dir}/components/esp_security/src/${MCUBOOT_TARGET}
         )
     if(EXISTS "${esp_hal_dir}/components/esp_hal_security/${MCUBOOT_TARGET}/include")
         list(APPEND include_dirs "${esp_hal_dir}/components/esp_hal_security/${MCUBOOT_TARGET}/include")
@@ -167,18 +181,18 @@ if(DEFINED CONFIG_SECURE_BOOT_V2_ENABLED OR DEFINED CONFIG_SECURE_FLASH_ENC_ENAB
     if(DEFINED CONFIG_SECURE_BOOT_V2_ENABLED)
         list(APPEND hal_srcs
             ${src_dir}/secure_boot.c
-            ${esp_hal_dir}/components/bootloader_support/src/secure_boot_v2/secure_boot_signatures_bootloader.c
-            ${esp_hal_dir}/components/bootloader_support/src/${MCUBOOT_TARGET}/secure_boot_secure_features.c
+            ${esp_hal_dir}/components/esp_image_verify/src/secure_boot_v2/secure_boot_signatures_bootloader.c
+            ${esp_hal_dir}/components/bootloader_support/src/secure_boot/secure_boot_secure_features.c
             )
         list(APPEND include_dirs
-            ${esp_hal_dir}/components/bootloader_support/src/secure_boot_v2
+            ${esp_hal_dir}/components/esp_image_verify/src/secure_boot_v2
             )
     endif()
 
     if(DEFINED CONFIG_SECURE_FLASH_ENC_ENABLED)
         list(APPEND hal_srcs
             ${src_dir}/flash_encrypt.c
-            ${esp_hal_dir}/components/bootloader_support/src/${MCUBOOT_TARGET}/flash_encryption_secure_features.c
+            ${esp_hal_dir}/components/bootloader_support/src/flash_encryption/flash_encryption_secure_features.c
             )
         set_source_files_properties(
             ${src_dir}/flash_encrypt.c

@@ -10,7 +10,7 @@ framework, HAL path and toolchain must be set.
 ---
 ***Note***
 
-*Current compatible ESP-IDF version for HAL sources is `v6.0.0`*
+*Current compatible ESP-IDF version for HAL sources is `v6.2.0`*
 
 ---
 
@@ -55,7 +55,7 @@ The following instructions considers a MCUboot Espressif port standalone build.
 
     ```bash
     cd <IDF_PATH>
-    git checkout v5.1.6
+    git checkout release/v6.2
     ```
 
     ```bash
@@ -769,7 +769,7 @@ track this limitation.
 The multi image feature (currently limited to 2 images) allows the images to be updated separately
 (each one has its own primary and secondary slot) by MCUboot.
 
-The Espressif port bootloader handles the boot in two different approaches:
+The Espressif port bootloader handles the boot in three different approaches:
 
 ### [Host OS boots second image](#host-os-boots-second-image)
 
@@ -818,6 +818,30 @@ values:
 - Image 1 secondary (`CONFIG_ESP_IMAGE1_SECONDARY_START_ADDRESS`): `0x100000`
 - Scratch address (`CONFIG_ESP_SCRATCH_OFFSET`): `0x150000`
 - Scratch size (`CONFIG_ESP_SCRATCH_SIZE`): `0x40000`
+
+### [LP-CPU multi boot](#lp-cpu-multi-boot)
+
+On ESP32-C5, ESP32-C6, and ESP32-P4 the second image can run on the LP-CPU. The bootloader
+loads that image into LP RAM and wakes the LP-CPU, then boots the first image on the HP CPU.
+The host OS of the first image does not start the LP-CPU. Image 1 keeps its own primary and
+secondary slots, so it is updated on its own.
+
+In `menuconfig`, set **Number of updatable images** (`CONFIG_ESP_IMAGE_NUMBER`) to 2 and enable
+**Boot the second image on the LP-CPU** (`CONFIG_ESP_LP_CORE_BOOT`). The slot addresses are the
+same settings as the other multi-image layouts.
+
+The LP image uses the Espressif load header, with these constraints:
+
+- HP IRAM and DRAM sizes are 0. Code and data are the LP segments.
+- On ESP32-C5 and ESP32-C6 the first LP segment is linked at `0x50000000`. On ESP32-P4 it is
+  linked at the LP RAM address the LP toolchain uses (LP RAM starts at `0x50108000`, after the
+  LP ROM reservations).
+- The entry address is the LP reset vector, 0x80 bytes after that first segment.
+- A deep-sleep wakeup leaves the LP image in LP RAM and does not load or start it again.
+- Image 0 may still carry its own LP segments. Those segments must not overlap the LP image.
+
+The LP-CPU is started by an HP trigger. LP timer, LP UART, and ETM wake sources are left for
+the LP image to arm after it is running.
 
 ### [Image version dependency](#image-version-dependency)
 

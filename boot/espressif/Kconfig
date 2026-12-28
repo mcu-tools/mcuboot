@@ -152,6 +152,21 @@ config ESP_MULTI_PROCESSOR_BOOT
 	  not responsible for booting the second image.
 	  Implemented for ESP32 and ESP32-S3. Requires two images.
 
+config ESP_LP_CORE_BOOT
+	bool "Boot the second image on the LP-CPU"
+	depends on MCUBOOT_TARGET = "esp32c5" || MCUBOOT_TARGET = "esp32c6" || MCUBOOT_TARGET = "esp32p4"
+	depends on ESP_IMAGE_NUMBER = 2
+	depends on !ESP_MULTI_PROCESSOR_BOOT
+	help
+	  The bootloader loads the second image into LP RAM and starts the
+	  LP-CPU, then boots the first image on the HP CPU. The host OS of
+	  the first image is not responsible for booting the LP-CPU.
+	  Implemented for ESP32-C5, ESP32-C6, and ESP32-P4. Requires two
+	  images. The second image has no HP IRAM or DRAM: its code and data
+	  are the LP segments, and its entry address is the LP reset vector
+	  (LP RAM base + 0x80). On a deep-sleep wakeup the LP image is left
+	  in place.
+
 endmenu # Images
 
 menu "Downgrade prevention"

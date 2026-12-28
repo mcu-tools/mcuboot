@@ -39,6 +39,11 @@ const struct boot_uart_funcs boot_funcs = {
 #include "esp_loader.h"
 #include "os/os_malloc.h"
 
+#ifdef CONFIG_ESP_LP_CORE_BOOT
+#include "esp_rom_sys.h"
+#include "esp_cpu.h"
+#endif
+
 #define IMAGE_INDEX_0   0
 #define IMAGE_INDEX_1   1
 
@@ -52,7 +57,7 @@ extern esp_err_t check_and_generate_secure_boot_keys(void);
 extern int _loader_bss_start[];
 extern int _loader_bss_end[];
 
-#ifdef CONFIG_ESP_MULTI_PROCESSOR_BOOT
+#if defined(CONFIG_ESP_MULTI_PROCESSOR_BOOT) || defined(CONFIG_ESP_LP_CORE_BOOT)
 int read_image_header(uint32_t img_index, uint32_t slot, struct image_header *img_header)
 {
     const struct flash_area *fap;
@@ -79,6 +84,7 @@ done:
     return rc;
 }
 
+#ifdef CONFIG_ESP_MULTI_PROCESSOR_BOOT
 void do_boot_appcpu(uint32_t img_index, uint32_t slot)
 {
     struct image_header img_header;
@@ -91,6 +97,20 @@ void do_boot_appcpu(uint32_t img_index, uint32_t slot)
 }
 #endif
 
+#ifdef CONFIG_ESP_LP_CORE_BOOT
+void do_boot_lpcpu(uint32_t img_index, uint32_t slot)
+{
+    struct image_header img_header;
+
+    if (read_image_header(img_index, slot, &img_header) != 0) {
+        FIH_PANIC;
+    }
+
+    start_lp_image(img_index, slot, img_header.ih_hdr_size);
+}
+#endif
+#endif
+
 void do_boot(struct boot_rsp *rsp)
 {
 #ifdef CONFIG_ESP_MULTI_PROCESSOR_BOOT
@@ -98,6 +118,14 @@ void do_boot(struct boot_rsp *rsp)
      * Boot on the second processor happens before the image0 boot
      */
     do_boot_appcpu(IMAGE_INDEX_1, PRIMARY_SLOT);
+#endif
+#ifdef CONFIG_ESP_LP_CORE_BOOT
+    /* LP RAM is retained across deep sleep, so leave the LP image running. */
+    if (esp_rom_get_reset_reason(0) != RESET_REASON_CORE_DEEP_SLEEP) {
+        do_boot_lpcpu(IMAGE_INDEX_1, PRIMARY_SLOT);
+    } else {
+        BOOT_LOG_INF("Deep sleep wakeup, LP-CPU image retained");
+    }
 #endif
 
     BOOT_LOG_INF("br_image_off = 0x%x", rsp->br_image_off);
@@ -140,7 +168,7 @@ int main()
         FIH_PANIC;
     }
 
-    if (!esp_secure_boot_enabled() || !esp_flash_encryption_enabled()) {
+    if (!esp_secure_boot_enabled() || !esp_efuse_is_flash_encryption_enabled()) {
         esp_efuse_batch_write_begin();
     }
 #endif // CONFIG_SECURE_BOOT_FLASH_ENC_KEYS_BURN_TOGETHER
@@ -281,7 +309,7 @@ int main()
     /* Step 7 (see above for full description):
      *   7) Reset system to ensure flash encryption cache resets properly.
      */
-    if (!flash_encryption_enabled && esp_flash_encryption_enabled()) {
+    if (!flash_encryption_enabled && esp_efuse_is_flash_encryption_enabled()) {
         BOOT_LOG_INF("Resetting with flash encryption enabled...");
         bootloader_reset();
     }

@@ -4,13 +4,14 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
+#include <stdint.h>
 #include <string.h>
 
 #include <bootutil/bootutil_log.h>
 #include <bootutil/fault_injection_hardening.h>
 
 #include "bootloader_memory_utils.h"
-#include "bootloader_flash_priv.h"
+#include "esp_private/bootloader_flash_internal.h"
 #include "esp_flash_encrypt.h"
 #include "soc/soc_caps.h"
 #include "hal/cache_ll.h"
@@ -23,6 +24,10 @@
 
 #ifdef CONFIG_ESP_MULTI_PROCESSOR_BOOT
 #include "app_cpu_start.h"
+#endif
+#ifdef CONFIG_ESP_LP_CORE_BOOT
+#include "lp_cpu_start.h"
+#include "soc/soc.h"
 #endif
 
 #include "esp_rom_sys.h"
@@ -180,5 +185,119 @@ void start_cpu1_image(int image_index, int slot, unsigned int hdr_offset)
     unsigned int entry_addr;
     esp_app_image_load(image_index, slot, hdr_offset, &entry_addr);
     appcpu_start(entry_addr);
+}
+#endif
+
+#ifdef CONFIG_ESP_LP_CORE_BOOT
+static bool lp_ram_span_ok(uint32_t addr, uint32_t size)
+{
+    uint32_t last;
+
+    if (size == 0 || addr + size < addr) {
+        return false;
+    }
+    last = addr + size - 1;
+    if (esp_ptr_in_rtc_dram_fast((void *)addr) && esp_ptr_in_rtc_dram_fast((void *)last)) {
+        return true;
+    }
+    return esp_ptr_in_rtc_iram_fast((void *)addr) && esp_ptr_in_rtc_iram_fast((void *)last);
+}
+
+void start_lp_image(int image_index, int slot, unsigned int hdr_offset)
+{
+    const struct flash_area *fap;
+    int area_id;
+    int rc;
+    esp_image_load_header_t load_header = {0};
+    const uint32_t *data;
+    uint32_t lowest;
+
+    area_id = flash_area_id_from_multi_image_slot(image_index, slot);
+    rc = flash_area_open(area_id, &fap);
+    if (rc != 0) {
+        BOOT_LOG_ERR("%s: flash_area_open failed with %d", __func__, rc);
+        FIH_PANIC;
+    }
+
+    BOOT_LOG_INF("Loading LP image %d - slot %d from flash, area id: %d", image_index, slot, area_id);
+
+    data = (const uint32_t *)bootloader_mmap((fap->fa_off + hdr_offset), sizeof(esp_image_load_header_t));
+    if (!data) {
+        BOOT_LOG_ERR("%s: Bootloader mmap failed", __func__);
+        FIH_PANIC;
+    }
+    memcpy((void *)&load_header, data, sizeof(esp_image_load_header_t));
+    bootloader_munmap(data);
+
+    if (load_header.header_magic != ESP_LOAD_HEADER_MAGIC) {
+        BOOT_LOG_ERR("LP load header magic verification failed. Aborting");
+        FIH_PANIC;
+    }
+    if (load_header.iram_size != 0 || load_header.dram_size != 0) {
+        BOOT_LOG_ERR("LP image must not contain HP IRAM or DRAM. Aborting");
+        FIH_PANIC;
+    }
+    if (load_header.lp_rtc_iram_size == 0 && load_header.lp_rtc_dram_size == 0) {
+        BOOT_LOG_ERR("LP image has no LP segments. Aborting");
+        FIH_PANIC;
+    }
+    if (load_header.lp_rtc_iram_size > 0 &&
+        !lp_ram_span_ok(load_header.lp_rtc_iram_dest_addr, load_header.lp_rtc_iram_size)) {
+        BOOT_LOG_ERR("LP_IRAM region in load header is not valid. Aborting");
+        FIH_PANIC;
+    }
+    if (load_header.lp_rtc_dram_size > 0 &&
+        !lp_ram_span_ok(load_header.lp_rtc_dram_dest_addr, load_header.lp_rtc_dram_size)) {
+        BOOT_LOG_ERR("LP_RAM region in load header is not valid. Aborting");
+        FIH_PANIC;
+    }
+    if (!lp_ram_span_ok(load_header.entry_addr, 1)) {
+        BOOT_LOG_ERR("LP entry point (0x%x) is not in LP RAM. Aborting", load_header.entry_addr);
+        FIH_PANIC;
+    }
+
+    lowest = UINT32_MAX;
+    if (load_header.lp_rtc_iram_size > 0 && load_header.lp_rtc_iram_dest_addr < lowest) {
+        lowest = load_header.lp_rtc_iram_dest_addr;
+    }
+    if (load_header.lp_rtc_dram_size > 0 && load_header.lp_rtc_dram_dest_addr < lowest) {
+        lowest = load_header.lp_rtc_dram_dest_addr;
+    }
+#if CONFIG_IDF_TARGET_ESP32C5 || CONFIG_IDF_TARGET_ESP32C6
+    if (lowest != SOC_RTC_DATA_LOW) {
+        BOOT_LOG_ERR("LP image must be linked at 0x%x. Aborting", SOC_RTC_DATA_LOW);
+        FIH_PANIC;
+    }
+#endif
+    if (load_header.entry_addr != lowest + 0x80) {
+        BOOT_LOG_ERR("LP entry point (0x%x) is not the reset vector at 0x%x. Aborting",
+                     load_header.entry_addr, lowest + 0x80);
+        FIH_PANIC;
+    }
+
+    lp_cpu_stop();
+    memset((void *)lowest, 0, SOC_RTC_DRAM_HIGH - lowest);
+
+    if (load_header.lp_rtc_dram_size > 0) {
+        BOOT_LOG_INF("LP_RAM segment: start=0x%x, size=0x%x, vaddr=0x%x",
+                     fap->fa_off + load_header.lp_rtc_dram_flash_offset,
+                     load_header.lp_rtc_dram_size, load_header.lp_rtc_dram_dest_addr);
+        if (load_segment(fap, load_header.lp_rtc_dram_flash_offset,
+                         load_header.lp_rtc_dram_size, load_header.lp_rtc_dram_dest_addr) != 0) {
+            FIH_PANIC;
+        }
+    }
+    if (load_header.lp_rtc_iram_size > 0) {
+        BOOT_LOG_INF("LP_IRAM segment: start=0x%x, size=0x%x, vaddr=0x%x",
+                     fap->fa_off + load_header.lp_rtc_iram_flash_offset,
+                     load_header.lp_rtc_iram_size, load_header.lp_rtc_iram_dest_addr);
+        if (load_segment(fap, load_header.lp_rtc_iram_flash_offset,
+                         load_header.lp_rtc_iram_size, load_header.lp_rtc_iram_dest_addr) != 0) {
+            FIH_PANIC;
+        }
+    }
+
+    flash_area_close(fap);
+    lp_cpu_start(load_header.entry_addr);
 }
 #endif

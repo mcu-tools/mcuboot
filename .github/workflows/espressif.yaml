@@ -56,6 +56,12 @@ jobs:
           - targets: esp32s3
             features: "multi-image,multi-boot"
             img: "multi"
+          - targets: esp32c5
+            features: "lp-core-boot"
+          - targets: esp32c6
+            features: "lp-core-boot"
+          - targets: esp32p4
+            features: "lp-core-boot"
     runs-on: ubuntu-latest
     env:
       MCUBOOT_TARGETS: ${{ matrix.targets }}

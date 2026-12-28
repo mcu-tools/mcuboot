@@ -50,6 +50,7 @@ SECTIONS
     *libhal.a:efuse_hal.*(.literal .text .literal.* .text.* .iram0 .iram0.* .iram1 .iram1.*)
     *libhal.a:mmu_hal.*(.literal .text .literal.* .text.* .iram0 .iram0.* .iram1 .iram1.*)
     *libhal.a:wdt_hal_iram.*(.literal .text .literal.* .text.* .iram0 .iram0.* .iram1 .iram1.*)
+    *libhal.a:lp_cpu_start.*(.literal .text .literal.* .text.* .iram0 .iram0.* .iram1 .iram1.*)
     *(.fini.literal)
     *(.fini)
     *(.gnu.version)
@@ -76,6 +77,7 @@ SECTIONS
     *libhal.a:efuse_hal.*(.sbss .sbss.* .sbss2 .sbss2.* .bss .bss.*)
     *libhal.a:mmu_hal.*(.sbss .sbss.* .sbss2 .sbss2.* .bss .bss.*)
     *libhal.a:wdt_hal_iram.*(.sbss .sbss.* .sbss2 .sbss2.* .bss .bss.*)
+    *libhal.a:lp_cpu_start.*(.sbss .sbss.* .sbss2 .sbss2.* .bss .bss.*)
     . = ALIGN (8);
     _loader_bss_end = ABSOLUTE(.);
   } > dram_loader_seg
@@ -94,6 +96,7 @@ SECTIONS
     *libhal.a:efuse_hal.*(.data .data.* .rodata .rodata.* .sdata .sdata.* .sdata2 .sdata2.* .srodata .srodata.*)
     *libhal.a:mmu_hal.*(.data .data.* .rodata .rodata.* .sdata .sdata.* .sdata2 .sdata2.* .srodata .srodata.*)
     *libhal.a:wdt_hal_iram.*(.data .data.* .rodata .rodata.* .sdata .sdata.* .sdata2 .sdata2.* .srodata .srodata.*)
+    *libhal.a:lp_cpu_start.*(.data .data.* .rodata .rodata.* .sdata .sdata.* .sdata2 .sdata2.* .srodata .srodata.*)
     . = ALIGN(16);
     _dram_loader_end = ABSOLUTE(.);
   } > dram_loader_seg

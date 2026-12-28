@@ -7,6 +7,7 @@
 #pragma once
 #include <inttypes.h>
 #include <mcuboot_config/mcuboot_logging.h>
+#include "esp_macros.h"
 
 /* Log levels from IDF are similar to MCUboot's */
 
