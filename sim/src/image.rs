@@ -1357,6 +1357,69 @@ impl Images {
         fails > 0
     }
 
+    /// Lose the previous image while a test image is running, so that there is
+    /// nothing to revert to.  The test image has to keep booting, and the
+    /// primary slot must not keep asking for a revert, as that would stop the
+    /// application from loading another update.
+    pub fn run_revert_without_image(&self) -> bool {
+        if !self.is_swap_upgrade() || !Caps::modifies_flash() {
+            return false;
+        }
+
+        let mut fails = 0;
+
+        for erased in [true, false] {
+            info!("Try revert without image, erased={}", erased);
+
+            let mut flash = self.flash.clone();
+            if !c::boot_go(&mut flash, &self.areadesc, None, None, false).success_no_asserts() {
+                warn!("Failed the test upgrade");
+                return true;
+            }
+
+            for image in &self.images {
+                let slot = &image.slots[1];
+                let dev = flash.get_mut(&slot.dev_id).unwrap();
+                let mut data = vec![0u8; slot.len];
+                dev.read(slot.base_off, &mut data).unwrap();
+                dev.erase(slot.base_off, slot.len).unwrap();
+                if !erased {
+                    // Keep the header, but damage the start of the payload.
+                    for byte in &mut data[32 .. 1024] {
+                        *byte ^= 0x5a;
+                    }
+                    dev.write(slot.base_off, &data).unwrap();
+                }
+            }
+
+            // A damaged image is only erased by the first boot, so the revert
+            // request can take one more boot to go away.
+            for boot in 1 ..= 3 {
+                if !c::boot_go(&mut flash, &self.areadesc, None, None, false).success_no_asserts() {
+                    warn!("Failed boot {} without image, erased={}", boot, erased);
+                    fails += 1;
+                    break;
+                }
+            }
+
+            if !self.verify_images(&flash, 0, 1) {
+                warn!("Image in the primary slot was lost, erased={}", erased);
+                fails += 1;
+            }
+            if self.verify_trailers_loose(&flash, 0, BOOT_MAGIC_GOOD,
+                                          BOOT_FLAG_UNSET, BOOT_FLAG_SET) {
+                warn!("Primary slot still asks for a revert, erased={}", erased);
+                fails += 1;
+            }
+        }
+
+        if fails > 0 {
+            error!("Expected no revert request without an image to revert to");
+        }
+
+        fails > 0
+    }
+
     pub fn run_norevert(&self) -> bool {
         if Caps::OverwriteUpgrade.present() || !Caps::modifies_flash() {
             return false;

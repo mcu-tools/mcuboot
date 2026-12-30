@@ -65,6 +65,7 @@ sim_test!(revert_with_double_torn_fails, make_image(&NO_DEPS, false), run_revert
 sim_test!(perm_with_fails, make_image(&NO_DEPS, true), run_perm_with_fails());
 sim_test!(perm_with_random_fails, make_image(&NO_DEPS, true), run_perm_with_random_fails(5));
 sim_test!(norevert, make_image(&NO_DEPS, true), run_norevert());
+sim_test!(revert_without_image, make_image(&NO_DEPS, false), run_revert_without_image());
 sim_test!(oversized_secondary_slot, make_oversized_secondary_slot_image(), run_fail_upgrade_primary_intact());
 sim_test!(swap_write_fail_primary, make_image(&NO_DEPS, false), run_swap_write_fail(false));
 sim_test!(swap_write_fail_scratch, make_image(&NO_DEPS, false), run_swap_write_fail(true));
