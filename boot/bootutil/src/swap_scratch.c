@@ -779,20 +779,43 @@ boot_swap_sectors(int idx, uint32_t sz, struct boot_loader_state *state,
     bs->use_scratch = (bs->idx == BOOT_STATUS_IDX_0 && copy_sz != sz);
 
     if (bs->state == BOOT_STATUS_STATE_0) {
-        BOOT_LOG_DBG("erasing scratch area");
-        rc = boot_erase_region(fap_scratch, 0, flash_area_get_size(fap_scratch), false);
-        if (rc != 0) {
-            return rc;
+        bool keep_scratch_trailer = false;
+
+        if (bs->idx == BOOT_STATUS_IDX_0 && !bs->use_scratch) {
+            /* After a power loss while the primary trailer was being replaced,
+             * the temporary trailer in the scratch area is the only one left.
+             * Keep it until the primary trailer is complete again, or another
+             * power loss could leave no trailer at all and lose a revert.
+             */
+            memset(&swap_state, 0, sizeof(struct boot_swap_state));
+            rc = boot_read_swap_state(fap_scratch, &swap_state);
+            if (rc != 0) {
+                return rc;
+            }
+
+            keep_scratch_trailer = (swap_state.magic == BOOT_MAGIC_GOOD &&
+                                    swap_state.swap_type == bs->swap_type &&
+                                    swap_state.image_num == image_index);
+        }
+
+        if (!keep_scratch_trailer) {
+            BOOT_LOG_DBG("erasing scratch area");
+            rc = boot_erase_region(fap_scratch, 0, flash_area_get_size(fap_scratch), false);
+            if (rc != 0) {
+                return rc;
+            }
         }
 
         if (bs->idx == BOOT_STATUS_IDX_0) {
-            /* Write a trailer to the scratch area, even if we don't need the
-             * scratch area for status.  We need a temporary place to store the
-             * `swap-type` while we erase the primary trailer.
-             */
-            rc = swap_status_init(state, fap_scratch, bs);
-            if (rc != 0) {
-                return rc;
+            if (!keep_scratch_trailer) {
+                /* Write a trailer to the scratch area, even if we don't need the
+                 * scratch area for status.  We need a temporary place to store the
+                 * `swap-type` while we erase the primary trailer.
+                 */
+                rc = swap_status_init(state, fap_scratch, bs);
+                if (rc != 0) {
+                    return rc;
+                }
             }
 
             if (!bs->use_scratch) {
