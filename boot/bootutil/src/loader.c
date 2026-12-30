@@ -605,9 +605,20 @@ boot_validate_slot(struct boot_loader_state *state, int slot,
         if (slot != BOOT_SLOT_PRIMARY) {
             swap_scramble_trailer_sectors(state, fap);
 
-#if defined(MCUBOOT_SWAP_USING_MOVE)
+            /* The image to revert to is gone, so also drop the revert request
+             * from the primary slot, or it would stay there on every boot.
+             */
             if (bs->swap_type == BOOT_SWAP_TYPE_REVERT ||
                 boot_swap_type_multi(BOOT_CURR_IMG(state)) == BOOT_SWAP_TYPE_REVERT) {
+#if defined(MCUBOOT_SWAP_USING_SCRATCH)
+                /* The trailer can share a sector with the image in the primary
+                 * slot, so it can't be erased here. Set image_ok instead.
+                 */
+                if (swap_set_image_ok(BOOT_CURR_IMG(state)) == 0) {
+                    BOOT_LOG_INF("Confirmed image %d in the primary slot due to stuck revert",
+                                 BOOT_CURR_IMG(state));
+                }
+#else
                 const struct flash_area *fap_pri = BOOT_IMG_AREA(state, BOOT_SLOT_PRIMARY);
 
                 ASSERT(fap_pri != NULL);
@@ -616,8 +627,8 @@ boot_validate_slot(struct boot_loader_state *state, int slot,
                     BOOT_LOG_INF("Cleared image %d primary slot trailer due to stuck revert",
                                  BOOT_CURR_IMG(state));
                 }
-            }
 #endif
+            }
         }
 #endif
 
