@@ -50,6 +50,8 @@ extern int sim_flash_write(uint8_t flash_id, uint32_t offset, const uint8_t *src
         uint32_t size);
 extern int sim_flash_write_torn(uint8_t flash_id, uint32_t offset,
         const uint8_t *src, uint32_t size);
+extern int sim_flash_write_partial(uint8_t flash_id, uint32_t offset,
+        const uint8_t *src, uint32_t size);
 extern uint32_t sim_flash_align(uint8_t flash_id);
 extern uint8_t sim_flash_erased_val(uint8_t flash_id);
 
@@ -419,7 +421,14 @@ int flash_area_write(const struct flash_area *area, uint32_t off, const void *sr
                  area->fa_id, off, len);
     struct sim_context *ctx = sim_get_context();
     if (--(ctx->flash_counter) == 0) {
-        if (ctx->flash_torn_write && len > 1) {
+        if (ctx->flash_torn_write == 2) {
+            /* Every byte of the interrupted write is left half
+             * programmed, see SimFlash::write_partial().
+             */
+            int rc = sim_flash_write_partial(area->fa_device_id,
+                                          area->fa_off + off, src, len);
+            assert(rc == 0);
+        } else if (ctx->flash_torn_write && len > 1) {
             /* Power failed partway through programming: all but the last
              * byte of the payload reaches the flash.  Write alignment is a
              * driver interface requirement, not a power-fail atomicity

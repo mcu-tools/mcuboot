@@ -1244,6 +1244,56 @@ impl Images {
         fails > 0
     }
 
+    /// Cut the power once at each flash operation of the boot that does a
+    /// test upgrade, leaving the interrupted write half programmed, so that a
+    /// one-byte trailer flag can read back as BOOT_FLAG_BAD.  Two more boots
+    /// must resume the upgrade and then revert it, as the image was never
+    /// confirmed.
+    pub fn run_upgrade_with_partial_writes(&self) -> bool {
+        if !self.is_swap_upgrade() || !Caps::modifies_flash() || skip_slow_test() {
+            return false;
+        }
+
+        let mut flash = self.flash.clone();
+        let mut counter = 0;
+        if !c::boot_go(&mut flash, &self.areadesc, Some(&mut counter), None,
+                       false).success_no_asserts() {
+            error!("Failed uninterrupted upgrade");
+            return true;
+        }
+        let total = -counter;
+
+        let mut fails = 0;
+        for stop in 1 ..= total {
+            let mut flash = self.flash.clone();
+            let mut counter = stop;
+            if !c::boot_go_partial(&mut flash, &self.areadesc, Some(&mut counter),
+                                   None, true).interrupted() {
+                warn!("Should have stopped at {}", stop);
+                fails += 1;
+                continue;
+            }
+
+            for _ in 0 .. 2 {
+                if !c::boot_go(&mut flash, &self.areadesc, None, None,
+                               true).success_no_asserts() {
+                    warn!("Failed boot after partial write at {}/{}", stop, total);
+                    fails += 1;
+                }
+            }
+
+            if !self.verify_images(&flash, 0, 0) || !self.verify_images(&flash, 1, 1) {
+                warn!("Not reverted after partial write at {}/{}", stop, total);
+                fails += 1;
+            }
+        }
+
+        if fails > 0 {
+            error!("{} failures with partial writes", fails);
+        }
+        fails > 0
+    }
+
     /// Interrupt a revert twice: once at each flash operation of the boot
     /// that starts the revert, and then again early in the boot that
     /// resumes it.  The revert must still complete on the following boot,

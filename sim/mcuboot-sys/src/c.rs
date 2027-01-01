@@ -84,7 +84,7 @@ pub fn boot_go(multiflash: &mut SimMultiFlash, areadesc: &AreaDesc,
                counter: Option<&mut i32>, image_index: Option<i32>,
                catch_asserts: bool) -> BootGoResult {
     boot_go_impl(multiflash, areadesc, counter, image_index, catch_asserts,
-                 false)
+                 0)
 }
 
 /// Invoke the bootloader on this flash device, with the interruption
@@ -95,12 +95,21 @@ pub fn boot_go_torn(multiflash: &mut SimMultiFlash, areadesc: &AreaDesc,
                     counter: Option<&mut i32>, image_index: Option<i32>,
                     catch_asserts: bool) -> BootGoResult {
     boot_go_impl(multiflash, areadesc, counter, image_index, catch_asserts,
-                 true)
+                 1)
+}
+
+/// As `boot_go_torn`, but the interrupted write leaves every
+/// byte of its payload half programmed (`SimFlash::write_partial`).
+pub fn boot_go_partial(multiflash: &mut SimMultiFlash, areadesc: &AreaDesc,
+                    counter: Option<&mut i32>, image_index: Option<i32>,
+                    catch_asserts: bool) -> BootGoResult {
+    boot_go_impl(multiflash, areadesc, counter, image_index, catch_asserts,
+                 2)
 }
 
 fn boot_go_impl(multiflash: &mut SimMultiFlash, areadesc: &AreaDesc,
                 counter: Option<&mut i32>, image_index: Option<i32>,
-                catch_asserts: bool, torn_write: bool) -> BootGoResult {
+                catch_asserts: bool, torn_write: libc::c_int) -> BootGoResult {
     init_crypto();
 
     for (&dev_id, flash) in multiflash.iter_mut() {
@@ -112,7 +121,7 @@ fn boot_go_impl(multiflash: &mut SimMultiFlash, areadesc: &AreaDesc,
             Some(ref c) => **c as libc::c_int
         },
         c_catch_asserts: if catch_asserts { 1 } else { 0 },
-        flash_torn_write: if torn_write { 1 } else { 0 },
+        flash_torn_write: torn_write,
         .. Default::default()
     };
     let mut rsp = api::BootRsp {
