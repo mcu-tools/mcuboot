@@ -329,6 +329,19 @@ pub extern "C" fn sim_flash_write_torn(dev_id: u8, offset: u32, src: *const u8, 
 }
 
 #[no_mangle]
+pub extern "C" fn sim_flash_write_partial(dev_id: u8, offset: u32, src: *const u8, size: u32) -> libc::c_int {
+    let mut rc: libc::c_int = -19;
+    THREAD_CTX.with(|ctx| {
+        if let Some(flash) = ctx.borrow().flash_map.get(&dev_id) {
+            let buf: &[u8] = unsafe { slice::from_raw_parts(src, size as usize) };
+            let dev = unsafe { &mut *(flash.ptr) };
+            rc = map_err(dev.write_partial(offset as usize, &buf));
+        }
+    });
+    rc
+}
+
+#[no_mangle]
 pub extern "C" fn sim_flash_align(id: u8) -> u32 {
     THREAD_CTX.with(|ctx| {
         ctx.borrow().flash_params.get(&id).unwrap().align

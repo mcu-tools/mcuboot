@@ -55,6 +55,7 @@ pub trait Flash {
     fn erase(&mut self, offset: usize, len: usize) -> Result<()>;
     fn write(&mut self, offset: usize, payload: &[u8]) -> Result<()>;
     fn write_torn(&mut self, offset: usize, payload: &[u8]) -> Result<()>;
+    fn write_partial(&mut self, offset: usize, payload: &[u8]) -> Result<()>;
     fn read(&self, offset: usize, data: &mut [u8]) -> Result<()>;
 
     fn add_bad_region(&mut self, offset: usize, len: usize, rate: f32) -> Result<()>;
@@ -93,6 +94,10 @@ pub struct SimFlash {
     // with the same value, as recovery from an interrupted write replays
     // the whole operation.
     retryable: Vec<bool>,
+    // Bytes left half programmed by `write_partial`.  These may
+    // be written once more with the value whose half-programmed form they
+    // hold, which finishes programming them.
+    partial: Vec<bool>,
     sectors: Vec<usize>,
     bad_region: Vec<(usize, usize, f32)>,
     // Alignment required for writes.
@@ -117,6 +122,7 @@ impl SimFlash {
             data: vec![erased_val; total],
             write_safe: vec![true; total],
             retryable: vec![false; total],
+            partial: vec![false; total],
             sectors,
             bad_region: Vec::new(),
             align,
@@ -131,6 +137,11 @@ impl SimFlash {
     /// holds.  Erase still works, setting the range to the erased value.
     pub fn set_erase_required(&mut self, required: bool) {
         self.erase_required = required;
+    }
+
+    /// The half-programmed form of `val`: its top bit at the erased value.
+    fn partial_of(&self, val: u8) -> u8 {
+        (val & 0x7f) | (self.erased_val & 0x80)
     }
 
     #[allow(dead_code)]
@@ -190,6 +201,10 @@ impl Flash for SimFlash {
             *x = false;
         }
 
+        for x in &mut self.partial[offset .. offset + len] {
+            *x = false;
+        }
+
         Ok(())
     }
 
@@ -232,6 +247,7 @@ impl Flash for SimFlash {
             return Ok(());
         }
 
+        let erased = self.erased_val;
         for (i, x) in &mut self.write_safe[offset .. offset + payload.len()].iter_mut().enumerate() {
             if !(*x) {
                 // A byte programmed by a torn write may be written once
@@ -239,6 +255,9 @@ impl Flash for SimFlash {
                 // interrupted operation.
                 if self.retryable[offset + i] && payload[i] == self.data[offset + i] {
                     self.retryable[offset + i] = false;
+                } else if self.partial[offset + i] &&
+                          ((payload[i] & 0x7f) | (erased & 0x80)) == self.data[offset + i] {
+                    self.partial[offset + i] = false;
                 } else if self.verify_writes {
                     panic!("Write to unerased location at 0x{:x}", offset + i);
                 }
@@ -286,6 +305,37 @@ impl Flash for SimFlash {
 
         let sub = &mut self.data[offset .. offset + payload.len()];
         sub.copy_from_slice(payload);
+        Ok(())
+    }
+
+    /// A write interrupted by power loss in the middle of
+    /// programming every byte of it, as when the cells of one write unit are
+    /// programmed in parallel: each byte is left half programmed, with its
+    /// top bit still at the erased value.  A one-byte trailer flag written
+    /// this way reads back as neither set nor unset (BOOT_FLAG_BAD), which the
+    /// prefix tear of `write_torn` cannot produce.  The bytes are marked so
+    /// that one later write of the intended values is allowed.
+    fn write_partial(&mut self, offset: usize, payload: &[u8]) -> Result<()> {
+        if offset + payload.len() > self.data.len() {
+            panic!("Write outside of device");
+        }
+
+        if offset & (self.align - 1) != 0 {
+            panic!("Misaligned write address");
+        }
+
+        for (i, x) in &mut self.write_safe[offset .. offset + payload.len()].iter_mut().enumerate() {
+            if self.verify_writes && !(*x) {
+                panic!("Partial write to unerased location at 0x{:x}", offset + i);
+            }
+            *x = false;
+        }
+
+        for (i, &p) in payload.iter().enumerate() {
+            let j = self.partial_of(p);
+            self.partial[offset + i] = true;
+            self.data[offset + i] = j;
+        }
         Ok(())
     }
 
