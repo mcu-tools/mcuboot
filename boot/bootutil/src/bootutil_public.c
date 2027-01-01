@@ -455,6 +455,20 @@ boot_swap_type_multi(int image_index)
         return BOOT_SWAP_TYPE_PANIC;
     }
 
+#if defined(MCUBOOT_SWAP_USING_OFFSET) || defined(MCUBOOT_SWAP_USING_MOVE) || \
+    defined(MCUBOOT_SWAP_USING_SCRATCH)
+    /* The primary slot's copy_done is only written once a swap or revert has
+     * completed. If power was lost during that write it can read back as
+     * neither set nor unset, which matches no table entry, and an unconfirmed
+     * image would never be reverted. The swap did complete, so treat the flag
+     * as set.
+     */
+    if (primary_slot.magic == BOOT_MAGIC_GOOD &&
+        primary_slot.copy_done == BOOT_FLAG_BAD) {
+        primary_slot.copy_done = BOOT_FLAG_SET;
+    }
+#endif
+
     for (i = 0; i < BOOT_SWAP_TABLES_COUNT; i++) {
         table = boot_swap_tables + i;
 
